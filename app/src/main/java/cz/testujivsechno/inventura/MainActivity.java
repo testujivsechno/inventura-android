@@ -21,6 +21,8 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.view.View;
+import androidx.core.content.FileProvider;
 
 import androidx.webkit.WebViewAssetLoader;
 
@@ -37,6 +39,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_CAMERA = 701;
     private static final int REQUEST_FILE_CHOOSER = 702;
     private ValueCallback<Uri[]> pendingFileChooser;
+    private Uri pendingCameraUri;
+    private File pendingCameraFile;
     private WebView webView;
     private PermissionRequest pendingWebPermission;
     private WebViewAssetLoader assetLoader;
@@ -44,7 +48,18 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(android.graphics.Color.rgb(237,239,241));
-        getWindow().setNavigationBarColor(android.graphics.Color.rgb(237,239,241));
+        getWindow().setNavigationBarColor(android.graphics.Color.rgb(14,20,32));
+        getWindow().getDecorView().setSystemUiVisibility(
+                getWindow().getDecorView().getSystemUiVisibility() & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
+        // Keep recently returned images available to the WebView; remove only old temporary captures.
+        File captureDir = new File(getCacheDir(), "camera");
+        File[] oldCaptures = captureDir.listFiles();
+        if (oldCaptures != null) {
+            for (File old : oldCaptures) {
+                if (old.isFile() && old.lastModified() < System.currentTimeMillis() - 86400000L) old.delete();
+            }
+        }
         assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
@@ -85,6 +100,25 @@ public class MainActivity extends Activity {
                             break;
                         }
                     }
+                }
+                if (imagesOnly && params.isCaptureEnabled()) {
+                    try {
+                        File dir = new File(getCacheDir(), "camera");
+                        if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Nelze vytvořit složku pro fotografii");
+                        pendingCameraFile = File.createTempFile("inventura_", ".jpg", dir);
+                        pendingCameraUri = FileProvider.getUriForFile(MainActivity.this,
+                                getPackageName() + ".files", pendingCameraFile);
+                        Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                        camera.putExtra(MediaStore.EXTRA_OUTPUT, pendingCameraUri);
+                        camera.setClipData(ClipData.newRawUri("Fotografie", pendingCameraUri));
+                        camera.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        startActivityForResult(camera, REQUEST_FILE_CHOOSER);
+                    } catch (Exception e) {
+                        clearCameraCapture(true);
+                        completeFileChooser(null);
+                        Toast.makeText(MainActivity.this, "Fotoaparát se nepodařilo otevřít.", Toast.LENGTH_LONG).show();
+                    }
+                    return true;
                 }
                 picker.setType(imagesOnly ? "image/*" : "*/*");
                 picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
@@ -130,6 +164,16 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void clearCameraCapture(boolean deleteFile) {
+        if (pendingCameraUri != null) {
+            revokeUriPermission(pendingCameraUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        }
+        if (deleteFile && pendingCameraFile != null) pendingCameraFile.delete();
+        pendingCameraUri = null;
+        pendingCameraFile = null;
+    }
+
     private void completeFileChooser(Uri[] uris) {
         ValueCallback<Uri[]> callback = pendingFileChooser;
         pendingFileChooser = null;
@@ -147,6 +191,17 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQUEST_FILE_CHOOSER || pendingFileChooser == null) return;
+        // Camera apps normally return RESULT_OK with a null Intent when EXTRA_OUTPUT is used.
+        if (pendingCameraFile != null) {
+            boolean ok = resultCode == RESULT_OK && pendingCameraUri != null && pendingCameraFile.length() > 0;
+            Uri result = ok ? pendingCameraUri : null;
+            clearCameraCapture(!ok);
+            completeFileChooser(ok ? new Uri[]{result} : null);
+            if (!ok && resultCode == RESULT_OK) {
+                Toast.makeText(this, "Fotografii se nepodařilo načíst.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if (resultCode != RESULT_OK || data == null) {
             completeFileChooser(null);
             return;
@@ -166,6 +221,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        clearCameraCapture(true);
         completeFileChooser(null);
         super.onDestroy();
     }

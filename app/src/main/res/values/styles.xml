@@ -1,0 +1,7 @@
+<resources>
+    <style name="Base.InventuraTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:navigationBarColor">#0E1420</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="InventuraTheme" parent="Base.InventuraTheme"/>
+</resources>

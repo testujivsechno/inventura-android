@@ -470,6 +470,14 @@ details.ss>summary{cursor:pointer;font-weight:700;padding:14px 0;list-style-posi
 #app[data-tab="set"] .filter-settings>summary span{float:right;font-weight:400;font-size:var(--set-label)}
 #app[data-tab="set"] .filter-settings .settings-switches{margin:5px 0}
 #app[data-tab="set"] .filter-settings input:disabled{opacity:.55}
+/* Align both inventory totals, including wrapped headings on narrow screens. */
+.sumProgress{grid-template-rows:auto auto auto;row-gap:4px;align-items:end}
+.sumProgress>div{display:contents}
+.sumProgress>div:first-child>*{grid-column:1}
+.sumProgress>div:last-child>*{grid-column:2}
+.sumProgress>div>.sm{grid-row:1;align-self:start;line-height:1.3}
+.sumProgress>div>b{grid-row:2;margin:0;overflow-wrap:anywhere}
+.sumProgress>div>.bar{grid-row:3}
 </style></head><body>
 <div class="wrap" id="app"></div><div id="toast" class="toast" role="status"></div>
 <!-- Knihovny se berou z lokálních souborů vedle aplikace (funguje i offline). Když chybí, použije se CDN. -->
@@ -1534,7 +1542,7 @@ function newExtraNumber(){const base='BEZ-ST-'+stamp().replace(/-\d{3}$/,'');let
 function extraInternalId(){return 'uid:'+((globalThis.crypto&&typeof crypto.randomUUID==='function')?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2))}
 function sheetDirectExtra(){return '<div class="scrim"><div class="sheet xcompact" role="dialog" aria-modal="true" aria-label="Nový přebytek"><div class="hd"><h2>Nový přebytek</h2><button class="xb" onclick="closeS()" aria-label="Zavřít">✕</button></div><div class="xline"><b>Majetkové číslo</b><label><input id="noTag" type="checkbox" onchange="extraNoTag()">Bez štítku</label></div><input id="sn" class="in" inputmode="text" dir="ltr" autocomplete="off" spellcheck="false" placeholder="Zadej číslo majetku" oninput="formatScanInput(this);directExtraWarning()"><p id="xauto" class="mut sm" hidden>Identifikátor bude vytvořen automaticky.</p><div id="xknown" class="xknown" hidden></div><label class="mut sm" for="xp">Popis nalezeného majetku</label><textarea id="xp" class="in" rows="2" placeholder="Název nebo popis majetku"></textarea><div class="xloc"><b>Skutečné umístění</b><input id="xl" class="in" placeholder="Budova, místnost, pozice" value="'+esc(defaultXLocation())+'"></div>'+xQtyHtml('xqty',1)+'<details><summary>'+extraCameraIcon()+'<span id="xphotoCount" style="flex:1">Fotografie (0)</span></summary><div class="two xphotoActions"><button type="button" class="btn xphotobtn" onclick="takeX()">Vyfotit majetek</button><button type="button" class="btn xphotobtn" onclick="$(\'xgallery\').click()">Přidat ze souborů</button></div><input id="xph" type="file" accept="image/*" capture="environment" hidden onchange="xPre(event)"><input id="xgallery" type="file" accept="image/*" multiple hidden onchange="xPre(event)"><div id="xpv" style="display:none;gap:8px;flex-wrap:wrap;margin:8px 0"></div><div id="xpc" class="xpc" style="display:none"></div></details><div class="two xsave"><button type="button" class="btn" onclick="closeS()">Zrušit</button><button type="button" class="btn ok" onclick="addX()">Zapsat přebytek</button></div></div></div>'}
 function sheetScan(){if(v.direct)return sheetDirectExtra();const x=v.res,A=aimDims();let b;
- if(!x)b='<div class="two"><button class="btn" onclick="snap()">Vyfotit štítek</button><button class="btn pri" onclick="doScan()">Najít</button></div><input id="ph" type="file" accept="image/*" hidden onchange="photo(event)">';
+ if(!x)b='<div class="two"><button class="btn" onclick="snap()">Vyfotit štítek</button><button class="btn pri" onclick="doScan()">Najít</button></div><input id="ph" type="file" accept="image/*" capture="environment" hidden onchange="photo(event)">';
  else if(x.pick)b='<p class="warn">Číslo '+esc(fmt(x.n))+' je v evidenci vícekrát ('+x.dc+' řádky). Vyber, který kus právě eviduješ:</p>'+x.pick.map(pickRow).join('');
  else if(x.dup){const mm=x.dup.filter(d=>{const r=S.r[d.k];return isMissing(d,r)}),ok=x.dup.length>mm.length;
   if(mm.length)b='<p class="warn">Štítek '+esc(fmt(x.n))+' byl dříve označen jako Nenalezeno.</p><p class="mut sm">Majetek se teď našel. Otevři záznam a změň ho na Nalezeno.</p>'+mm.map(d=>{const r=S.r[d.k];return pickRow(d)+'<p class="mut sm">Nenalezeno '+esc(new Date(r.t||0).toLocaleString('cs-CZ'))+(r.by?', '+esc(r.by):'')+(r.nt?': '+esc(r.nt):'')+'</p>'}).join('')+(ok?'<p class="mut sm">Jiný kus se stejným štítkem je už zaznamenaný. Pokud jde o další fyzický kus, zapiš ho jako přebytek.</p><button class="btn" onclick="addDup()">Zapsat další kus jako přebytek</button>':'')+'<button class="btn pri" style="margin-top:10px" onclick="rescan()">Skenovat dál</button>';
