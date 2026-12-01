@@ -42,6 +42,22 @@ jobs:
           INVENTURA_KEYSTORE_PASSWORD: ${{ secrets.INVENTURA_KEYSTORE_PASSWORD }}
         run: gradle assembleDebug
 
+      - name: Report APK signing certificate
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature.txt"
+          {
+            echo "### APK signing"
+            if [[ -n "$INVENTURA_KEYSTORE_PATH" ]]; then
+              echo "Persistent signing key configured."
+            else
+              echo "**Temporary debug signing: in-place updates are not guaranteed.**"
+            fi
+            grep 'certificate SHA-256 digest' "$RUNNER_TEMP/apk-signature.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Remove temporary signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/inventura.p12"
