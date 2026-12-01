@@ -1193,7 +1193,30 @@ function setCam(x){C.cam=x;saveC();applyCfg()}
 function cameraName(s){return String(s||'').replace(/camera (\d+), facing back/i,'Zadní kamera $1').replace(/camera (\d+), facing front/i,'Přední kamera $1')}
 function setCameraDevice(x){const o=cameraOptions.find(d=>d.id===x);const old={deviceId:C.deviceId,deviceLabel:C.deviceLabel,cameraReadingTestDone:C.cameraReadingTestDone};C.deviceId=x||'';C.deviceLabel=x?(o?.lab||o?.label||C.deviceLabel||''):'';C.cameraReadingTestDone=!!x;if(!saveC()){Object.assign(C,old);cameraTestInfo='Volbu se nepodařilo uložit.';toast(cameraTestInfo);return false}cameraTestInfo=x?'Vybraná kamera uložena.':'Kamera se bude vybírat automaticky.';return true}
 // Test kamer nesmí běžet dvakrát najednou (dva běhy sdílejí seznam a vznikaly duplicitní kamery)
-let camBusy=false;
+let camBusy=false,cameraChoicesLoaded=false;
+async function readCameraChoices(){
+ let stream;
+ try{
+  let ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId);
+  if(!ds.length||!ds.some(d=>d.label)){
+   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+   ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId);
+  }
+  cameraOptions=[...new Map(ds.map((d,i)=>[d.deviceId,{id:d.deviceId,lab:d.label,label:d.label||'Kamera '+(i+1),info:''}])).values()];
+  if(C.deviceId&&C.deviceLabel&&!cameraOptions.some(d=>d.id===C.deviceId&&d.lab===C.deviceLabel)){
+   const same=cameraOptions.filter(d=>d.lab===C.deviceLabel);
+   if(same.length===1){const old=C.deviceId;C.deviceId=same[0].id;if(!saveC())C.deviceId=old;}
+  }
+  return cameraOptions;
+ }finally{if(stream)stream.getTracks().forEach(t=>t.stop())}
+}
+async function refreshCameraChoices(force=false){
+ if(camBusy||ct||v.sc||document.getElementById('first-reading-prompt')||(!force&&(cameraChoicesLoaded||firstReadingStartup)))return;
+ camBusy=true;cameraChoicesLoaded=true;
+ try{await readCameraChoices();if(force)cameraTestInfo=cameraOptions.length?'Seznam kamer obnoven.':'Telefon nenahlásil žádnou kameru.'}
+ catch(e){cameraTestInfo=cameraErrorText(e);if(force)toast('Kamery nejsou dostupné. Zkontroluj oprávnění.')}
+ finally{camBusy=false;if(v.tab==='set'&&!v.sc)render()}
+}
 async function testCameras(){if(camBusy||ct||document.getElementById('first-reading-prompt'))return;camBusy=true;try{await testCamerasRun()}finally{camBusy=false}}
 async function testCamerasRun(){
  const rr=()=>{if(v.tab==='set'&&!v.sc)render()};
@@ -1263,10 +1286,13 @@ function pageSet(){
  const op=(k,a)=>a.map(o=>'<option value="'+o[0]+'"'+(String(C[k])===String(o[0])?' selected':'')+'>'+o[1]+'</option>').join('');
  const H2=(t,first)=>'<h2 class="sec'+(first?' first':'')+'">'+t+'</h2>', H3=t=>'<h3 class="sub">'+t+'</h3>';
  const camList=[...new Map(cameraOptions.filter(d=>d.id).map(d=>[d.id,d])).values()];
- if(C.deviceId&&!camList.some(d=>d.id===C.deviceId))camList.unshift({id:C.deviceId,label:C.deviceLabel||'Dříve vybraná kamera',info:'uložená volba'});
+ if(C.deviceId){const i=camList.findIndex(d=>d.id===C.deviceId);if(i<0)camList.unshift({id:C.deviceId,label:C.deviceLabel||'Dříve vybraná kamera',info:'uložená volba'});else if(C.deviceLabel&&camList[i].lab&&camList[i].lab!==C.deviceLabel)camList[i]={id:C.deviceId,label:C.deviceLabel+' (uložená volba)',lab:C.deviceLabel,info:''};}
  const fmts=FMT.map(f=>'<label class="sw sws"><span>'+f[1]+'</span><input type="checkbox"'+(C.fm.includes(f[0])?' checked':'')+' onchange="setFm(\''+f[0]+'\',this)"></label>').join('');
  const activeCam=camList.find(d=>d.id===C.deviceId);
- const kamera='<div class="scan-settings"><div style="border:1px solid var(--line);border-radius:8px;padding:12px"><p class="mut sm">Nastavená kamera</p><strong>'+esc(C.deviceId?cameraName(C.deviceLabel||activeCam?.label||'Uložená kamera'):'Automaticky (výběr telefonu)')+'</strong><p class="mut sm">'+(C.cameraReadingTestDone?'Volba je uložena.':'Doporučujeme automatický test čtení.')+'</p></div><p class="mut sm">Pro inventuru je obvykle nejlepší hlavní zadní kamera. Čísla kamer se u různých telefonů liší, proto rozhoduje skutečné čtení štítku.</p><button class="btn pri" onclick="firstReadingPrompt(\'Namiř kameru na jeden inventurní štítek.\')">Automaticky vybrat nejlepší kameru</button><p class="mut sm">Porovná zadní kamery podle rychlosti, shody čtení a ostrosti. Nejlepší automaticky uloží.</p><button class="btn" onclick="manualCameraTest()">Ruční výběr a test čtení</button><p class="mut sm">Přepínej kamery, sleduj živý obraz a přečtený kód. Volba se změní až po stisku tlačítka Použít kameru.</p><details class="compact-help"><summary>Podrobnosti a přímá volba kamery</summary><button class="btn" onclick="testCameras()">Obnovit seznam kamer</button><div class="scan-field"><label for="camdev">Kamera</label><select id="camdev" class="in" onchange="setCameraDevice(this.value);render()"><option value=""'+(!C.deviceId?' selected':'')+'>Automaticky (výběr telefonu)</option>'+camList.map(d=>'<option value="'+esc(d.id)+'"'+(C.deviceId===d.id?' selected':'')+'>'+esc(cameraName(d.label))+'</option>').join('')+'</select></div><p class="mut sm">'+esc(cameraTestInfo)+'</p></details>'+
+ const selectedScore=C.deviceId&&C.cameraLastTest?.rows?.find(d=>d.id===C.deviceId&&d.label===C.deviceLabel);
+ const cameraResults=C.cameraLastTest?.rows||[];
+ const resultsHtml=cameraResults.map(d=>'<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(cameraName(d.label))+'</b><b style="color:'+(d.winner?'var(--ok)':'var(--mut)')+'">'+(Number.isFinite(d.score)?d.score.toFixed(1).replace('.',',')+'/100':'—')+'</b></div>'+(Number.isFinite(d.score)?'<div class="bar" style="margin:5px 0"><i style="width:'+Math.max(0,Math.min(100,d.score))+'%;background:'+(d.winner?'var(--ok)':'var(--mut)')+'"></i></div>':'')+'<p class="mut sm">První čtení: '+(Number.isFinite(d.first)?d.first.toFixed(2).replace('.',',')+' s':'—')+' · shoda '+(d.agreement*100).toFixed(1).replace('.',',')+' % · '+d.matches+'/'+d.reads+' shodných čtení</p></div>').join('');
+ const kamera='<div class="scan-settings"><p class="mut sm">Vyber kameru ručně nebo nech aplikaci najít tu, která nejlépe čte inventurní štítky.</p><div class="scan-field"><label for="camdev">Vybraná kamera</label><select id="camdev" class="in" onchange="setCameraDevice(this.value);render()"><option value=""'+(!C.deviceId?' selected':'')+'>Automaticky (výběr telefonu)</option>'+camList.map(d=>'<option value="'+esc(d.id)+'"'+(C.deviceId===d.id?' selected':'')+'>'+esc(cameraName(d.label))+'</option>').join('')+'</select><p class="sm" style="margin:4px 0;color:var(--ok)">'+(C.deviceId?'Uložena'+(selectedScore&&Number.isFinite(selectedScore.score)?' · skóre '+selectedScore.score.toFixed(1).replace('.',',')+'/100':''):'Automatická volba telefonu')+'</p></div><button class="btn pri" onclick="firstReadingPrompt(\'Porovnání kamer podle čtení štítku.\')">Automaticky vybrat nejlepší</button><button class="btn" onclick="manualCameraTest()">Otestovat vybranou kameru</button><details class="compact-help"><summary>Výsledky testu kamer</summary>'+(resultsHtml||'<p class="mut sm">Zatím není uložen výsledek automatického testu.</p>')+'<p class="mut sm">'+esc(cameraTestInfo)+'</p><button class="btn" onclick="refreshCameraChoices(true)">Obnovit seznam kamer</button></details>'+
   '<div class="cam-pair"><div class="scan-field"><label for="cam2">Velikost okna kamery</label><select id="cam2" class="in" onchange="setCam(this.value)">'+op('cam',[['s','Malé'],['m','Střední'],['l','Velké (až přes půl displeje)']])+'</select></div>'+
   '<div class="scan-field"><label for="car">Oblast čtení</label><select id="car" class="in" onchange="setC(\'ar\',this.value)">'+op('ar',[['band','Široké pásmo u čáry (doporučeno)'],['narrow','Užší pruh u čáry'],['full','Celé okno kamery']])+'</select></div></div><details class="compact-help"><summary>Jak funguje kamera a oblast čtení</summary><p class="mut sm">Čte se jen z oblasti v rámečku, takže se nechytají sousední štítky. Při zapnutém samotném QR nebo Data Matrix se čte celý záběr.</p></details>'+(firstCameraAction?'<button type="button" class="btn pri" onclick="finishFirstCamera()">Uložit a pokračovat</button><button type="button" class="btn" onclick="cancelFirstCamera()">Zrušit</button>':'')+'</div>';
  const skener='<div class="scan-settings"><div class="scan-field"><label for="ccf">Potvrzení čtení</label><select id="ccf" class="in" onchange="setC(\'cf\',+this.value)">'+op('cf',[[1,'1× (nejrychlejší)'],[2,'2× shodně za sebou (doporučeno)'],[3,'3× shodně za sebou (nejpřesnější)']])+'</select></div>'+ 
@@ -1608,7 +1634,7 @@ function bindSettingsSections(opened){
    if(settingsAllMode&&!sections.some(other=>other.open)){settingsAllMode=false;settingsAllLabel()}
    if(opening){requestAnimationFrame(()=>{if(!el.isConnected||!el.open)return;measureMq();alignSettingsSection(el)})}else if(settingsScrollTarget===summary.textContent)clearSettingsSpace();
   });
-  el.addEventListener('toggle',()=>{if(!el.isConnected||!el.open)return;if(!settingsAllMode)for(const other of sections)if(other!==el&&other.open)other.open=false;requestAnimationFrame(measureMq)});
+  el.addEventListener('toggle',()=>{if(!el.isConnected||!el.open)return;if(!settingsAllMode)for(const other of sections)if(other!==el&&other.open)other.open=false;requestAnimationFrame(measureMq);if(summary.textContent.trim()==='Kamera')refreshCameraChoices()});
  }
  settingsAllLabel();
  if(settingsScrollTarget){const target=sections.find(el=>el.open&&el.querySelector('summary').textContent===settingsScrollTarget);if(target)alignSettingsSection(target,false);else clearSettingsSpace()}
@@ -1640,7 +1666,7 @@ function tabSet(){
   v.tab='set';
   render();
   scrollTo(0,0);
-  // Diagnostika kamer se spouští pouze na vyžádání.
+  cameraChoicesLoaded=false;
 }
 function closeS(force=false){if(itemSaveBusy||extraSaveBusy)return;if(!force&&v.sc&&$('xp')&&(norm($('xp').value)||norm($('xl')?.value)!==defaultXLocation()||(v.xphs||[]).length||Number($('xqty')?.value||1)!==1||v.direct&&(norm($('sn')?.value)||$('noTag')?.checked))){askQ('Zahodit rozpracovaný přebytek?','Zahodit','Pokračovat v úpravách').then(ok=>{if(ok)closeS(true)});return}if(!force&&v.it&&itemDirty()){askQ('Zahodit neuložené změny?','Zahodit','Pokračovat v úpravách').then(ok=>{if(ok)closeS(true)});return}if(v.rs&&resetBusy)return;if(v.xedit){cancelXEdit();return}camOff();v.hist=false;v.xph=null;v.xphs=[];v.rs=false;v.it=null;v.pair=null;v.sc=false;v.res=null;render()}
 function restoreMultiDraft(d,r){
@@ -2021,7 +2047,8 @@ function ctAdvance(gen){
   const reason=!scored.some(r=>r.reads)?'Žádná kamera nepřečetla kód.':ambiguous?'Referenční kód není jednoznačný.':'Žádná kamera nemá alespoň '+CAMERA_TEST_MIN_MATCHES+' shodná čtení.';
   cameraTestInfo=reason+' '+details;render();toast(reason);firstReadingPrompt(reason+' Původní volba zůstala zachována. Zkus test znovu.',CAMERA_TEST_RETRY_SECONDS);return
  }
- const chosen=cameraOptions.find(d=>d.id===best.id),old={deviceId:C.deviceId,deviceLabel:C.deviceLabel,cameraReadingTestDone:C.cameraReadingTestDone};C.deviceId=best.id;C.deviceLabel=chosen?.lab||chosen?.label||'';C.cameraReadingTestDone=true;
+ const chosen=cameraOptions.find(d=>d.id===best.id),old={deviceId:C.deviceId,deviceLabel:C.deviceLabel,cameraReadingTestDone:C.cameraReadingTestDone,cameraLastTest:C.cameraLastTest};C.deviceId=best.id;C.deviceLabel=chosen?.lab||chosen?.label||'';C.cameraReadingTestDone=true;
+ C.cameraLastTest={rows:scored.map(d=>({id:d.id,label:cameraOptions.find(o=>o.id===d.id)?.label||d.id,score:Number.isFinite(d.score)?d.score:null,first:Number.isFinite(d.first)?d.first:null,agreement:d.agreement,matches:d.matches,reads:d.reads,winner:d.id===best.id}))};
  if(!saveC()){Object.assign(C,old);firstReadingPrompt('Výsledek se nepodařilo uložit. Zkus test znovu.');return}
  cameraTestInfo='Test čtení dokončen. '+details+'. '+(!measured.length?'Ostrost nebylo možné porovnat; výběr podle čtení. ':'')+'Nejlepší kamera uložena.';render();toast('Nejlepší kamera uložena: '+cameraName(C.deviceLabel||'kamera'));resumeFirstReading();
 }
@@ -2035,16 +2062,14 @@ function firstReadingPrompt(message,seconds=CAMERA_TEST_SECONDS){
 }
 async function manualCameraTest(){
  if(camBusy||ct||v.sc||document.getElementById('first-reading-prompt'))return;
- camBusy=true;let permissionStream;
+ camBusy=true;cameraChoicesLoaded=true;
  try{
-  permissionStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-  permissionStream.getTracks().forEach(t=>t.stop());
-  const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId);
-  cameraOptions=[...new Map(devices.map((d,i)=>[d.deviceId,{id:d.deviceId,lab:d.label,label:d.label||'Kamera '+(i+1),info:''}])).values()];
+  await readCameraChoices();
   if(!cameraOptions.length){toast('Telefon nenahlásil žádnou dostupnou kameru.');return}
+  if(C.deviceId&&!cameraOptions.some(d=>d.id===C.deviceId&&(!C.deviceLabel||!d.lab||d.lab===C.deviceLabel))){toast('Vybraná kamera není dostupná. Vyber jinou nebo spusť automatický výběr.');return}
   if(v.tab==='set'&&!v.sc){render();await camTestOpen(false)}
- }catch(e){cameraTestInfo=cameraErrorText(e);if(v.tab==='set'&&!v.sc)render();toast('Kamery nejsou dostupné. Zkontroluj oprávnění.')}
- finally{if(permissionStream)permissionStream.getTracks().forEach(t=>t.stop());camBusy=false}
+ }catch(e){cameraTestInfo=cameraErrorText(e);toast('Kamery nejsou dostupné. Zkontroluj oprávnění.')}
+ finally{camBusy=false;if(v.tab==='set'&&!v.sc&&!ct)render()}
 }
 async function camTestOpen(automatic=false,duration=CAMERA_TEST_SECONDS){
  if(ct||v.sc)return;
@@ -2052,11 +2077,11 @@ async function camTestOpen(automatic=false,duration=CAMERA_TEST_SECONDS){
  camOff();
  const el=document.createElement('div');el.className='scrim csp cam-test';el.style.alignItems='center';el.style.zIndex=48;
  el.innerHTML='<div class="sheet" role="dialog" aria-modal="true" aria-label="Zkouška čtení kamerou" style="max-width:420px;width:calc(100% - 24px);border-radius:12px;padding:12px;max-height:calc(100% - 24px);overflow:auto"><h2 style="margin:0 0 10px">Zkouška čtení</h2><p class="mut sm" style="margin:0 0 14px;line-height:1.45">Porovnej čtení kamer ze stejné vzdálenosti a při stejném světle.</p><video playsinline muted style="display:block;width:100%;height:clamp(160px,35dvh,300px);max-height:none;object-fit:cover;background:#000;border-radius:8px;margin:0 0 8px"></video><select class="in" id="ctl" aria-label="Testovaná kamera" style="margin:0 0 8px"></select><p class="sm" id="cts" style="margin:0 0 16px;line-height:1.45;min-height:2.9em"></p><div class="two ct-actions" style="gap:6px"><button class="btn" type="button" id="ctz">Vynulovat</button><button class="btn pri" type="button" id="ctu">Použít kameru</button></div><button class="btn" type="button" id="ctc" style="margin-top:10px">Zavřít</button></div>';
- ct={el,gen:0,id:cameraOptions.find(d=>d.id===C.deviceId&&(!C.deviceLabel||d.lab===C.deviceLabel))?.id||cameraOptions.find(d=>C.deviceLabel&&d.lab===C.deviceLabel)?.id||cameraOptions.find(d=>/back|rear|environment|zadní/i.test(d.label))?.id||'',s:null,vid:el.querySelector('video'),reads:0,first:null,last:'',res:'',t0:Date.now(),tm:0};
+ ct={el,gen:0,id:C.deviceId||'',s:null,vid:el.querySelector('video'),reads:0,first:null,last:'',res:'',t0:Date.now(),tm:0};
  el.addEventListener('click',e=>{if(e.target===el){camTestClose();resumeFirstReading()}});
- el.querySelector('#ctc').onclick=()=>{camTestClose();resumeFirstReading()};el.querySelector('#ctz').onclick=ctReset;
+ el.querySelector('#ctc').onclick=()=>{camTestClose();resumeFirstReading()};el.querySelector('#ctz').onclick=()=>{if(ct?.s&&ct.res)ctReset()};
  el.querySelector('#ctu').onclick=()=>{if(!ct||ct.auto)return;const id=ct.id;if(!ct.reads){toast('Nejdřív přečti alespoň jeden inventurní štítek.');return}if(!setCameraDevice(id))return;camTestClose();render();toast(id?'Kamera uložena: '+cameraName(C.deviceLabel):'Nastavena automatická kamera')};
- document.body.appendChild(el);if(automatic){const rear=cameraOptions.filter(d=>/back|rear|environment|zadní/i.test(d.label));const candidates=rear.length?rear:cameraOptions.filter(d=>!/front|user|přední/i.test(d.label));const list=candidates.length?candidates:cameraOptions;ct.auto={ids:[...new Set(list.map(d=>d.id))],index:0,results:[],code:'',seconds:null,duration};el.querySelector('#ctl').disabled=true;el.querySelector('#ctz').style.display='none';el.querySelector('#ctu').style.display='none';el.querySelector('#ctc').textContent='Přerušit test';ctStart(ct.auto.ids[0])}else{el.querySelector('h2').textContent='Ruční výběr a test čtení';el.querySelector('p').textContent='Vyber kameru v nabídce a namiř na inventurní štítek. Po úspěšném čtení ji můžeš uložit. Zavřením testu původní volbu nezměníš.';ctChips();ctStart(ct.id)}}
+ document.body.appendChild(el);if(automatic){const rear=cameraOptions.filter(d=>/back|rear|environment|zadní/i.test(d.label));const candidates=rear.length?rear:cameraOptions.filter(d=>!/front|user|přední/i.test(d.label));const list=candidates.length?candidates:cameraOptions;ct.auto={ids:[...new Set(list.map(d=>d.id))],index:0,results:[],code:'',seconds:null,duration};el.querySelector('#ctl').disabled=true;el.querySelector('#ctz').style.display='none';el.querySelector('#ctu').style.display='none';el.querySelector('#ctc').textContent='Přerušit test';ctStart(ct.auto.ids[0])}else{el.querySelector('h2').textContent='Test vybrané kamery';el.querySelector('p').textContent='Namiř na inventurní štítek a zkontroluj přečtené číslo. Test nemění uloženou kameru.';el.querySelector('#ctl').style.display='none';el.querySelector('#ctu').style.display='none';ctChips();ctStart(ct.id)}}
 // ===== Stav úložiště a offline provozu (Nastavení) =====
 async function chkStore(){const e=$('stg');if(!e)return;
  try{const p=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():null;let u='';
