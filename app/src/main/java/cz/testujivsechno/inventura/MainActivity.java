@@ -47,11 +47,11 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(android.graphics.Color.rgb(237,239,241));
+        getWindow().setStatusBarColor(android.graphics.Color.rgb(14,20,32));
         getWindow().setNavigationBarColor(android.graphics.Color.rgb(14,20,32));
         getWindow().getDecorView().setSystemUiVisibility(
-                getWindow().getDecorView().getSystemUiVisibility() & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
+                getWindow().getDecorView().getSystemUiVisibility() & ~(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR));
+        if (Build.VERSION.SDK_INT >= 29) { getWindow().setNavigationBarContrastEnforced(false); getWindow().setStatusBarContrastEnforced(false); }
         // Keep recently returned images available to the WebView; remove only old temporary captures.
         File captureDir = new File(getCacheDir(), "camera");
         File[] oldCaptures = captureDir.listFiles();
@@ -231,6 +231,8 @@ public class MainActivity extends Activity {
     }
 
     public class AndroidBridge {
+        @JavascriptInterface public void saveCameraConfig(String json) { getSharedPreferences("camera_config", MODE_PRIVATE).edit().putString("config", json).commit(); }
+        @JavascriptInterface public String loadCameraConfig() { return getSharedPreferences("camera_config", MODE_PRIVATE).getString("config", "null"); }
         @JavascriptInterface public String getNativeCameraInfo() { return buildCameraReport().toString(); }
         @JavascriptInterface public void closeApp() { runOnUiThread(() -> finish()); }
 

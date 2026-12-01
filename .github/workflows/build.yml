@@ -27,7 +27,8 @@ jobs:
         shell: bash
         run: |
           if [[ -z "$KEYSTORE_BASE64" && -z "$KEYSTORE_PASSWORD" ]]; then
-            echo "::warning::No persistent signing key configured. This debug APK may require uninstalling the previous version."
+            echo "::error::Persistent signing key required for distributable APK."
+            exit 1
           elif [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
             echo "::error::Both Inventura signing secrets must be configured."
             exit 1

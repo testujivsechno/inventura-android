@@ -478,6 +478,7 @@ details.ss>summary{cursor:pointer;font-weight:700;padding:14px 0;list-style-posi
 .sumProgress>div>.sm{grid-row:1;align-self:start;line-height:1.3}
 .sumProgress>div>b{grid-row:2;margin:0;overflow-wrap:anywhere}
 .sumProgress>div>.bar{grid-row:3}
+.csp .sheet{max-width:min(420px,calc(100vw - 24px));max-height:85dvh;overflow-y:auto;overscroll-behavior:contain}.copt span:last-child{min-width:0;overflow-wrap:anywhere}select.in{max-width:100%;min-width:0} @media(max-width:600px){.cam-pair,.ap-selects{grid-template-columns:minmax(0,1fr)!important}.csp .sheet{box-sizing:border-box}}
 </style></head><body>
 <div class="wrap" id="app"></div><div id="toast" class="toast" role="status"></div>
 <!-- Knihovny se berou z lokálních souborů vedle aplikace (funguje i offline). Když chybí, použije se CDN. -->
@@ -517,7 +518,8 @@ const CK='inv-cfg-v1';let C={snd:true,vib:true,fs:1,bs:1,cs:1,fm:['code_128','co
 for(const k of ['fs','bs','cs']){C[k]=Math.min(1.3,Math.max(.7,+C[k]||1))}
 if(!Array.isArray(C.fm)||!C.fm.length)C.fm=['code_128','code_39','ean_13','ean_8','itf','codabar','qr_code'];
 if(!Number.isInteger(+C.group)||+C.group<0||+C.group>12)C.group=4; C.group=+C.group;
-const saveC=()=>{try{localStorage.setItem(CK,JSON.stringify(C));return true}catch(e){storeFail();return false}};
+try{if(window.Android?.loadCameraConfig){const saved=JSON.parse(Android.loadCameraConfig());if(saved)Object.assign(C,saved)}}catch(e){}
+const saveC=()=>{try{localStorage.setItem(CK,JSON.stringify(C));if(window.Android?.saveCameraConfig)Android.saveCameraConfig(JSON.stringify({deviceId:C.deviceId||'',deviceLabel:C.deviceLabel||'',zoom:C.zoom||1,cam:C.cam,ar:C.ar,phpx:C.phpx||1000,cameraSetupDone:true}));return true}catch(e){storeFail();return false}};
 // Klávesové zkratky: vlastní kombinace, bez kolizí a bez přebírání vyhrazených kláves.
 const KEY_ACTIONS=[['manual','Ruční zadání','F2'],['search','Hledání','F3'],['scan','Skenování','F4'],['extra','Přebytek','F6'],['history','Historie','F7'],['summary','Souhrn','F8'],['settings','Nastavení','F9'],['backup','Záloha JSON','F10']];
 // Pevné kontextové zkratky (nemění se v Nastavení ani v uložených keyBindings).
@@ -1181,7 +1183,7 @@ function cameraErrorText(e){
 }
 function setC(k,val){C[k]=val;saveC()}
 function setCam(x){C.cam=x;saveC();applyCfg()}
-function setCameraDevice(x){const o=cameraOptions.find(d=>d.id===x);C.deviceId=x||'';C.deviceLabel=x&&o?o.lab||'':'';saveC();cameraTestInfo=x?'Vybraná kamera uložena.':'Kamera se bude vybírat automaticky.'}
+function setCameraDevice(x){const o=cameraOptions.find(d=>d.id===x);C.deviceId=x||'';C.deviceLabel=x?(o?.lab||o?.label||C.deviceLabel||''):'';saveC();cameraTestInfo=x?'Vybraná kamera uložena.':'Kamera se bude vybírat automaticky.'}
 // Test kamer nesmí běžet dvakrát najednou (dva běhy sdílejí seznam a vznikaly duplicitní kamery)
 let camBusy=false;
 async function testCameras(){if(camBusy)return;camBusy=true;try{await testCamerasRun()}finally{camBusy=false}}
@@ -1396,8 +1398,8 @@ function shootPhoto(){return new Promise(async res=>{
  shoot={close};bs[0].onclick=()=>close(null);finish.onclick=()=>close(pics);el.addEventListener('click',e=>{if(e.target===el)close(null)});
  document.body.appendChild(el);
  try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw 0;
-  const base={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}};try{s=C.deviceId?await navigator.mediaDevices.getUserMedia({video:{...base,deviceId:{exact:C.deviceId}},audio:false}):await navigator.mediaDevices.getUserMedia({video:{...base,facingMode:{ideal:'environment'}},audio:false})}catch(first){s=await navigator.mediaDevices.getUserMedia({video:{...base,facingMode:{ideal:'environment'}},audio:false})}if(done){s.getTracks().forEach(t=>t.stop());return}
-  tr=s.getVideoTracks()[0];vid.srcObject=s;await vid.play();await frameReady(vid,900);if(done)return;{const sh=el.firstChild;sh.style.opacity='';sh.style.pointerEvents=''}bs[1].disabled=false}catch(e){close(false);return}
+  s=(await openCam()).s;if(done){s.getTracks().forEach(t=>t.stop());return}
+  tr=s.getVideoTracks()[0];vid.srcObject=s;await vid.play();await frameReady(vid,900);if(done)return;{const sh=el.firstChild;sh.style.opacity='';sh.style.pointerEvents=''}bs[1].disabled=false;const gear=document.createElement('button');gear.className='btn';gear.textContent='⚙ Nastavení kamery';gear.type='button';el.firstChild.insertBefore(gear,vid);gear.onclick=()=>{gear.disabled=true;bs[1].disabled=true;inlineCameraSettings(async()=>{try{s.getTracks().forEach(t=>t.stop());s=(await openCam()).s;if(done){s.getTracks().forEach(t=>t.stop());return}tr=s.getVideoTracks()[0];vid.srcObject=s;await vid.play();bs[1].disabled=false}catch(e){msg.textContent='Kameru se nepodařilo otevřít.'}finally{gear.disabled=false}})}}catch(e){close(false);return}
  bs[1].onclick=async()=>{bs[1].disabled=true;msg.textContent='Fotím…';let blob=null;
   try{if(window.ImageCapture&&tr)blob=await new ImageCapture(tr).takePhoto()}catch(e){}
   if(!blob){try{const c=document.createElement('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;c.getContext('2d').drawImage(vid,0,0);blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.9))}catch(e){}}
@@ -1549,7 +1551,7 @@ function sheetScan(){if(v.direct)return sheetDirectExtra();const x=v.res,A=aimDi
   else b='<p class="warn">Štítek '+esc(fmt(x.n))+' už je zaznamenaný.</p><p class="mut sm">Pokud jde o další fyzický kus se stejným štítkem, zapiš ho jako přebytek. Jinak záznam otevři a uprav, nebo skenuj dál.</p>'+x.dup.map(pickRow).join('')+'<button class="btn" onclick="addDup()">Zapsat další kus jako přebytek</button><button class="btn pri" style="margin-top:10px" onclick="rescan()">Skenovat dál</button>';}
  else if(x.o)b='<p class="warn">Číslo patří do: '+esc(x.o[v.by])+': '+esc(x.o.p)+'</p><button class="btn" onclick="openItem(\''+x.o.k+'\',true)">Otevřít přesto</button>';
  else b=(v.direct?'<label class="sw"><span>Majetek nemá štítek</span><input type="checkbox" id="noTag" onchange="$(\'sn\').disabled=this.checked"></label>':'<p class="warn">Číslo není v evidenci.</p>')+(x.xd?'<p class="mut sm">Tento přebytek už je zapsaný. Zapsáním přidáš další kus.</p>':'')+'<input id="xp" class="in" placeholder="Popis nalezeného majetku"><label class="mut sm" for="xqty">Počet kusů</label><input id="xqty" class="in" type="number" min="1" step="1" value="1"><label class="mut sm" for="xl">Umístění</label><input id="xl" class="in" placeholder="Např. budova, místnost, sklad" value="'+esc(defaultXLocation())+'"><button type="button" class="btn" style="margin:0 0 10px" onclick="takeX()">Vyfotit nalezený majetek</button><input id="xph" type="file" accept="image/*" capture="environment" hidden onchange="xPre(event)"><label class="btn" for="xgallery">Přidat ze souborů</label><input id="xgallery" type="file" accept="image/*" hidden onchange="xPre(event)"><div id="xpv" class="span2" style="display:none;gap:8px;flex-wrap:wrap;margin:0 0 10px"></div><div id="xpc" class="xpc span2" style="display:none"></div><button class="btn ok" onclick="addX()">Zapsat přebytek</button><button class="btn" style="margin-top:10px" onclick="'+(v.direct?'closeS()':'rescan()')+'">'+(v.direct?'Zrušit':v.manual?'Zadat další':'Skenovat dál')+'</button>';
- return '<div class="scrim"><div class="sheet" role="dialog" aria-label="Skenování"><div class="hd"><h2>'+(v.direct?'Nový přebytek':v.manual?'Ruční zadání':'Skenování štítku')+'</h2><button class="xb" onclick="closeS()" aria-label="Zavřít">✕</button></div><div class="cw" id="cw" onclick="focusTap(event)"><video id="vid" playsinline muted></video><div class="aim'+(A.m==='full'?' full':'')+'" id="aim" style="width:'+Math.round(A.ww*100)+'%;height:'+Math.round(A.hh*100)+'%"></div><button class="tb" id="tb" onclick="event.stopPropagation();torch()">Svítilna</button></div><input id="zm" class="rg" type="range" style="display:none" oninput="setZoom(this.value)" aria-label="Zoom kamery"><button class="btn pri" id="cam" onclick="camOn()" style="display:none">Aktivovat kameru</button><p class="mut sm" id="cst"></p><p class="mut sm"'+(v.manual?' hidden':'')+'>Kamera čte kód sama. Namiř červenou čáru na kód z 15–25 cm a drž telefon v klidu. Když se kód nedaří načíst, zkus Vyfotit štítek: pořídí jeden snímek ve vyšším rozlišení.</p><input id="sn" class="in" inputmode="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Nebo zadej majetkové číslo" value="'+(x?esc(fmt(x.n)):'')+'" oninput="formatScanInput(this)" onkeydown="if(event.key===\'Enter\'&&!v.direct)doScan()">'+b+'</div></div>'}
+ return '<div class="scrim"><div class="sheet" role="dialog" aria-label="Skenování"><div class="hd"><h2>'+(v.direct?'Nový přebytek':v.manual?'Ruční zadání':'Skenování štítku')+'</h2><button class="btn" type="button" onclick="scanCameraSettings()" aria-label="Nastavení kamery">⚙</button><button class="xb" onclick="closeS()" aria-label="Zavřít">✕</button></div><div class="cw" id="cw" onclick="focusTap(event)"><video id="vid" playsinline muted></video><div class="aim'+(A.m==='full'?' full':'')+'" id="aim" style="width:'+Math.round(A.ww*100)+'%;height:'+Math.round(A.hh*100)+'%"></div><button class="tb" id="tb" onclick="event.stopPropagation();torch()">Svítilna</button></div><input id="zm" class="rg" type="range" style="display:none" oninput="setZoom(this.value)" aria-label="Zoom kamery"><button class="btn pri" id="cam" onclick="camOn()" style="display:none">Aktivovat kameru</button><p class="mut sm" id="cst"></p><p class="mut sm"'+(v.manual?' hidden':'')+'>Kamera čte kód sama. Namiř červenou čáru na kód z 15–25 cm a drž telefon v klidu. Když se kód nedaří načíst, zkus Vyfotit štítek: pořídí jeden snímek ve vyšším rozlišení.</p><input id="sn" class="in" inputmode="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Nebo zadej majetkové číslo" value="'+(x?esc(fmt(x.n)):'')+'" oninput="formatScanInput(this)" onkeydown="if(event.key===\'Enter\'&&!v.direct)doScan()">'+b+'</div></div>'}
 
 // Výchozí režim: jedna otevřená sekce. Rozbalit vše dočasně povolí více otevřených sekcí.
 let settingsAllMode=false;
@@ -1658,6 +1660,9 @@ async function mark(s,confirmed=false){if(itemSaveBusy)return;const id=v.it,d=D.
 // A shared, per-device first-use camera setup for live scanning and label capture.
 let firstCameraAction=null;
 function requireFirstCamera(action){
+ return false;
+}
+function legacyFirstCamera(action){
  if(C.cameraSetupDone)return false;
  firstCameraAction={action,manualValue:action==='photo'?($('sn')?.value||''):''};
  if(v.sc)closeS(true);
@@ -1680,6 +1685,18 @@ function cancelFirstCamera(){
  const a=firstCameraAction;firstCameraAction=null;tabHome();
  if(a?.action==='photo'){openManual();const sn=$('sn');if(sn)sn.value=a.manualValue}
 }
+async function inlineCameraSettings(restart){
+ const el=document.createElement('div');el.className='scrim csp';el.style.zIndex=80;el.style.alignItems='center';
+ el.innerHTML='<div class="sheet" style="padding:16px;max-height:85dvh"><h2>Nastavení kamery</h2><label>Kamera<select class="in" data-camera></select></label><label>Velikost okna<select class="in" data-size><option value="s">Malé</option><option value="m">Střední</option><option value="l">Velké</option></select></label><label>Oblast čtení<select class="in" data-area><option value="band">Široké pásmo</option><option value="narrow">Úzké pásmo</option><option value="full">Celý obraz</option></select></label><label>Rozlišení fotografií<select class="in" data-px><option value="1000">1000 px</option><option value="1600">1600 px</option><option value="2400">2400 px</option></select></label><button class="btn pri" type="button">Uložit a pokračovat</button></div>';
+ const sel=el.querySelector('[data-camera]'),size=el.querySelector('[data-size]'),area=el.querySelector('[data-area]'),px=el.querySelector('[data-px]');
+ sel.add(new Option('Automaticky',''));size.value=C.cam;area.value=C.ar;px.value=C.phpx||1000;
+ try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');cameraOptions=ds.map((d,i)=>({id:d.deviceId,lab:d.label,label:d.label||'Kamera '+(i+1)}));for(const d of cameraOptions)sel.add(new Option(d.label,d.id))}catch(e){}
+ if(C.deviceId&&![...sel.options].some(o=>o.value===C.deviceId))sel.add(new Option(C.deviceLabel||'Uložená kamera',C.deviceId));sel.value=C.deviceId||'';
+ document.body.appendChild(el);
+ const close=()=>{el.remove();restart()};el.cancelDialog=close;
+ el.querySelector('button').onclick=()=>{setCameraDevice(sel.value);C.cam=size.value;C.ar=area.value;C.phpx=+px.value;C.cameraSetupDone=true;saveC();applyCfg();const a=$('aim');if(a){const d=aimDims();a.className='aim'+(d.m==='full'?' full':'');a.style.width=Math.round(d.ww*100)+'%';a.style.height=Math.round(d.hh*100)+'%'}close()};
+}
+function scanCameraSettings(){camOff();inlineCameraSettings(()=>{if(v.sc&&!v.res)camOn()})}
 function openScan(){if(requireFirstCamera('scan'))return;clearManual();v.sc=true;v.res=null;v.xphs=[];render();setTimeout(camOn,60)}
 function findIds(raw,manual=false){
  raw=String(raw==null?'':raw).trim();
@@ -1827,7 +1844,7 @@ async function decImg(src){for(const m of [2000,1400,900]){const k=Math.min(1,m/
 // Vyfotit štítek: když běží kamera, pořídí se snímek v plném rozlišení přímo v aplikaci (funguje i po přidání na plochu). Jinak se otevře fotoaparát telefonu.
 async function snap(){
  if(requireFirstCamera('photo'))return;
- if(!stream){const i=$('ph');if(i)i.click();return}
+ if(!stream){const pics=await shootPhoto();if(pics===false){const i=$('ph');if(i)i.click()}else if(pics?.length){for(const p of pics){try{const t=await decImg(await createImageBitmap(p));if(t){accept(t);return}}catch(e){}}toast('Kód se nepodařilo přečíst.')}return}
  const say=m=>{const e=$('cst');if(e)e.textContent=m};say('Fotím…');busy=true;let bmp=null;
  try{if(window.ImageCapture&&track)bmp=await createImageBitmap(await new ImageCapture(track).takePhoto())}catch(e){}
  try{if(!bmp)bmp=await createImageBitmap($('vid'))}catch(e){}
@@ -2041,6 +2058,7 @@ function measureMq(){document.querySelectorAll('#app .cs-tx').forEach(tx=>{const
  const over=tx.scrollWidth-t.clientWidth;if(over>2){tx.style.setProperty('--d',(-over)+'px');tx.style.animationDuration=Math.max(5,over/20+3)+'s';tx.classList.add('mq')}})}
 window.addEventListener('resize',()=>{if(v.tab==='set')measureMq()});
 function enhSel(){
+ if(window.Android||matchMedia('(pointer:coarse)').matches)return;
  document.querySelectorAll('#app select.in:not(.key-select)').forEach(sel=>{
   if(sel.dataset.enh)return;sel.dataset.enh='1';sel.style.display='none';
   const b=document.createElement('button');b.type='button';b.className='in csel';b.setAttribute('aria-haspopup','listbox');
