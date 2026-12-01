@@ -3,6 +3,8 @@ package cz.testujivsechno.inventura;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ContentValues;
+import android.content.ClipData;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -14,6 +16,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -28,9 +31,12 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.Set;
+import java.util.LinkedHashSet;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_CAMERA = 701;
+    private static final int REQUEST_FILE_CHOOSER = 702;
+    private ValueCallback<Uri[]> pendingFileChooser;
     private WebView webView;
     private PermissionRequest pendingWebPermission;
     private WebViewAssetLoader assetLoader;
@@ -48,7 +54,8 @@ public class MainActivity extends Activity {
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
         webView.getSettings().setAllowFileAccess(false);
-        webView.getSettings().setAllowContentAccess(false);
+        // SAF returns content:// URIs with temporary read grants. Raw file access stays disabled.
+        webView.getSettings().setAllowContentAccess(true);
         webView.addJavascriptInterface(new AndroidBridge(), "Android");
         webView.setWebViewClient(new WebViewClient() {
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest request) {
@@ -56,6 +63,41 @@ public class MainActivity extends Activity {
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                    WebChromeClient.FileChooserParams params) {
+                // Only the bundled Inventura page may request local documents.
+                if (!"https://appassets.androidplatform.net/assets/inventura.html".equals(view.getUrl())
+                        || pendingFileChooser != null) {
+                    callback.onReceiveValue(null);
+                    return true;
+                }
+                pendingFileChooser = callback;
+                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                picker.addCategory(Intent.CATEGORY_OPENABLE);
+                picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                // Spreadsheet/ZIP providers can report generic MIME types. Do not hide them.
+                String[] types = params.getAcceptTypes();
+                boolean imagesOnly = types != null && types.length > 0;
+                if (imagesOnly) {
+                    for (String type : types) {
+                        if (type == null || !type.trim().startsWith("image/")) {
+                            imagesOnly = false;
+                            break;
+                        }
+                    }
+                }
+                picker.setType(imagesOnly ? "image/*" : "*/*");
+                picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
+                        params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE);
+                try {
+                    startActivityForResult(picker, REQUEST_FILE_CHOOSER);
+                } catch (Exception e) {
+                    completeFileChooser(null);
+                    Toast.makeText(MainActivity.this, "Výběr souboru se nepodařilo otevřít.", Toast.LENGTH_LONG).show();
+                }
+                return true;
+            }
+
             @Override public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
                     boolean asksForVideo = false;
@@ -86,6 +128,46 @@ public class MainActivity extends Activity {
                 pendingWebPermission = null;
             } else loadApp();
         }
+    }
+
+    private void completeFileChooser(Uri[] uris) {
+        ValueCallback<Uri[]> callback = pendingFileChooser;
+        pendingFileChooser = null;
+        if (callback != null) callback.onReceiveValue(uris);
+    }
+
+    private void addSelectedDocument(Set<Uri> selected, Uri uri) {
+        if (uri != null && "content".equals(uri.getScheme())
+                && checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            selected.add(uri);
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_FILE_CHOOSER || pendingFileChooser == null) return;
+        if (resultCode != RESULT_OK || data == null) {
+            completeFileChooser(null);
+            return;
+        }
+        Set<Uri> selected = new LinkedHashSet<>();
+        ClipData clips = data.getClipData();
+        if (clips != null) {
+            for (int i = 0; i < clips.getItemCount(); i++) {
+                addSelectedDocument(selected, clips.getItemAt(i).getUri());
+            }
+        }
+        addSelectedDocument(selected, data.getData());
+        completeFileChooser(selected.isEmpty() ? null : selected.toArray(new Uri[0]));
+        if (selected.isEmpty()) {
+            Toast.makeText(this, "Vybraný soubor nelze otevřít.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onDestroy() {
+        completeFileChooser(null);
+        super.onDestroy();
     }
 
     @Override public void onBackPressed() {
