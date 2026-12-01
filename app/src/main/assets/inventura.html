@@ -1954,8 +1954,24 @@ function ctChips(){const b=$('ctl');if(!b||!ct)return;b.innerHTML='';
  add('','Automaticky');cameraOptions.forEach((d,i)=>add(d.id,d.label||('Kamera '+(i+1))));b.value=ct.id}
 function ctStop(){if(!ct)return;clearTimeout(ct.tm);clearTimeout(ct.autoTimer);clearInterval(ct.autoTick);if(ct.s){try{ct.s.getTracks().forEach(x=>x.stop())}catch(e){}}ct.s=null;try{ct.vid.srcObject=null}catch(e){}}
 function camTestClose(){if(!ct)return;ctStop();ct.el.remove();ct=null}
-function ctReset(){if(!ct)return;ct.t0=Date.now();ct.reads=0;ct.codes=new Map();ct.first=null;ct.last='';ctSay()}
-async function ctStart(id){if(!ct)return;const my=++ct.gen;ctStop();ct.id=id;ct.reads=0;ct.codes=new Map();ct.first=null;ct.last='';ct.res='';if(ct.auto){ct.auto.seconds=null;ct.autoTimer=setTimeout(()=>ctAdvance(my),15000)}ctChips();ctSay('Spouštím kameru…');
+// Ostrost středové oblasti štítku při stejném měřítku pro všechny kamery.
+function ctSharpness(video,canvas){
+ const w=320,h=160;canvas.width=w;canvas.height=h;
+ const x=canvas.getContext('2d',{willReadFrequently:true});
+ const sw=Math.min(video.videoWidth*.7,video.videoHeight*1.4),sh=sw/2;
+ x.drawImage(video,(video.videoWidth-sw)/2,(video.videoHeight-sh)/2,sw,sh,0,0,w,h);
+ const p=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+ for(let i=0;i<g.length;i++)g[i]=.299*p[i*4]+.587*p[i*4+1]+.114*p[i*4+2];
+ let sum=0,n=0;
+ for(let y=2;y<h-2;y++)for(let i=2;i<w-2;i++){
+  const j=y*w+i,l=4*g[j]-g[j-1]-g[j+1]-g[j-w]-g[j+w];
+  sum+=l*l;n++;
+ }
+ return sum/n;
+}
+function ctMedian(a){const b=[...a].sort((x,y)=>x-y);return b.length?(b[(b.length-1)>>1]+b[b.length>>1])/2:0}
+function ctReset(){if(!ct)return;ct.t0=Date.now();ct.reads=0;ct.sharp=[];ct.codes=new Map();ct.first=null;ct.last='';ctSay()}
+async function ctStart(id){if(!ct)return;const my=++ct.gen;ctStop();ct.id=id;ct.reads=0;ct.sharp=[];ct.codes=new Map();ct.first=null;ct.last='';ct.res='';if(ct.auto){ct.auto.seconds=null;ct.autoTimer=setTimeout(()=>ctAdvance(my),15000)}ctChips();ctSay('Spouštím kameru…');
  try{const base={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}};
   const s=await navigator.mediaDevices.getUserMedia({video:id?Object.assign({},base,{deviceId:{exact:id}}):Object.assign({},base,{facingMode:{ideal:'environment'}}),audio:false});
   if(!ct||my!==ct.gen){s.getTracks().forEach(x=>x.stop());return}
@@ -1964,8 +1980,10 @@ async function ctStart(id){if(!ct)return;const my=++ct.gen;ctStop();ct.id=id;ct.
   const vd=ct.vid;vd.srcObject=s;await vd.play();await frameReady(vd,1500);if(!ct||my!==ct.gen)return;
   vd.style.aspectRatio='auto';ct.res=vd.videoWidth+'×'+vd.videoHeight;ctReset();if(ct.auto){clearTimeout(ct.autoTimer);ct.auto.seconds=6;ctSay();ct.autoTimer=setTimeout(()=>ctAdvance(my),6000);ct.autoTick=setInterval(()=>{if(ct&&ct.gen===my&&ct.auto){ct.auto.seconds=Math.max(0,ct.auto.seconds-1);ctSay()}},1000)}
   const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
+  const sharpCanvas=document.createElement('canvas');
   const loop=async()=>{if(!ct||my!==ct.gen)return;
    if(vd.videoWidth){const k=Math.min(1,1280/vd.videoWidth);c.width=Math.round(vd.videoWidth*k);c.height=Math.round(vd.videoHeight*k);x.drawImage(vd,0,0,c.width,c.height);
+    let sharp=0;try{sharp=ctSharpness(vd,sharpCanvas);if(Date.now()-ct.t0>=1000)ct.sharp.push(sharp)}catch(e){}
     let t=null;try{t=await dec(c)}catch(e){}
     if(!ct||my!==ct.gen)return;
     if(t&&(!C.val||/\d{6,}/.test(t))){const code=String(t),entry=ct.codes.get(code)||{count:0,first:(Date.now()-ct.t0)/1000};entry.count++;ct.codes.set(code,entry);ct.reads++;if(ct.first==null)ct.first=entry.first;ct.last=t;ctSay()}}
@@ -1974,18 +1992,18 @@ async function ctStart(id){if(!ct)return;const my=++ct.gen;ctStop();ct.id=id;ct.
  }catch(e){if(ct&&my===ct.gen){ctSay('Kameru se nepodařilo spustit ('+((e&&e.name)||'chyba')+').');if(ct.auto)ctAdvance(my)}}}
 function ctAdvance(gen){
  if(!ct||!ct.auto||ct.gen!==gen)return;
- const a=ct.auto;if(ct.reads>0)a.results.push({id:ct.id,reads:ct.reads,codes:new Map(ct.codes)});
+ const a=ct.auto;if(ct.sharp.length||ct.reads)a.results.push({id:ct.id,reads:ct.reads,codes:new Map(ct.codes),sharp:ctMedian(ct.sharp)});
  ctStop();if(++a.index<a.ids.length){ctStart(a.ids[a.index]);return}
  // Referenční kód určí opakovaná shoda napříč kamerami, nikoli první náhodné čtení.
  const votes=new Map();
  for(const r of a.results)for(const [code,e] of r.codes){const v=votes.get(code)||{cameras:0,count:0};v.cameras++;v.count+=e.count;votes.set(code,v)}
  const ranked=[...votes].sort((x,y)=>y[1].cameras-x[1].cameras||y[1].count-x[1].count);
  const reference=ranked[0]?.[0],ambiguous=ranked.length>1&&ranked[0][1].cameras===ranked[1][1].cameras&&ranked[0][1].count===ranked[1][1].count;
- const best=ambiguous?null:a.results.map(r=>{const e=r.codes.get(reference);return {...r,matches:e?.count||0,first:e?.first??Infinity,agreement:(e?.count||0)/r.reads}}).filter(r=>r.matches>=2).sort((x,y)=>y.agreement-x.agreement||y.matches-x.matches||x.first-y.first)[0];
+ const best=ambiguous?null:a.results.map(r=>{const e=r.codes.get(reference);return {...r,matches:e?.count||0,first:e?.first??Infinity,agreement:(e?.count||0)/r.reads}}).filter(r=>r.matches>=2).sort((x,y)=>y.sharp-x.sharp||y.matches-x.matches||y.agreement-x.agreement||x.first-y.first)[0];
  camTestClose();if(!best){toast('Nepodařilo se potvrdit shodný kód.');firstReadingPrompt('Chybí jednoznačná opakovaná shoda kódu. Zkus test znovu se stejným štítkem.');return}
  const chosen=cameraOptions.find(d=>d.id===best.id),old={deviceId:C.deviceId,deviceLabel:C.deviceLabel,cameraReadingTestDone:C.cameraReadingTestDone};C.deviceId=best.id;C.deviceLabel=chosen?.lab||chosen?.label||'';C.cameraReadingTestDone=true;
  if(!saveC()){Object.assign(C,old);firstReadingPrompt('Výsledek se nepodařilo uložit. Zkus test znovu.');return}
- cameraTestInfo='Test čtení dokončen. Nejlepší kamera uložena.';render();toast('Nejlepší kamera uložena: '+(chosen?.label||'kamera'));resumeFirstReading();
+ cameraTestInfo='Test čtení dokončen. '+a.results.map(r=>(cameraOptions.find(d=>d.id===r.id)?.label||r.id)+': ostrost '+Math.round(r.sharp)+', shodná čtení '+(r.codes.get(reference)?.count||0)).join(' · ')+'. Nejlepší kamera uložena.';render();toast('Nejlepší kamera uložena: '+(chosen?.label||'kamera'));resumeFirstReading();
 }
 function firstReadingPrompt(message){
  if(C.cameraReadingTestDone||ct||document.getElementById('first-reading-prompt'))return;
