@@ -479,7 +479,7 @@ details.ss>summary{cursor:pointer;font-weight:700;padding:14px 0;list-style-posi
 .sumProgress>div>b{grid-row:2;margin:0;overflow-wrap:anywhere}
 .sumProgress>div>.bar{grid-row:3}
 .csp .sheet{max-width:min(420px,calc(100vw - 24px));max-height:85dvh;overflow-y:auto;overscroll-behavior:contain}.copt span:last-child{min-width:0;overflow-wrap:anywhere}select.in{max-width:100%;min-width:0} @media(max-width:600px){.cam-pair,.ap-selects{grid-template-columns:minmax(0,1fr)!important}.csp .sheet{box-sizing:border-box}}
-</style></head><body>
+.cam-test{box-sizing:border-box;padding:8px;align-items:center!important}.cam-test .sheet{box-sizing:border-box;min-height:0;max-height:calc(100% - 16px)!important;max-height:calc(100dvh - 32px)!important;font-size:14px}.cam-test .sheet h2{font-size:18px}.cam-test .sheet .sm{font-size:13px;line-height:1.3!important;margin-bottom:8px!important}.cam-test .sheet .btn,.cam-test .sheet .in{font-size:14px;min-height:40px;padding:8px}.cam-test .ct-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.scan-settings .two .btn{font-size:14px;padding:8px;min-width:0}.scan-settings p.sm{line-height:1.4}</style></head><body>
 <div class="wrap" id="app"></div><div id="toast" class="toast" role="status"></div>
 <!-- Knihovny se berou z lokálních souborů vedle aplikace (funguje i offline). Když chybí, použije se CDN. -->
 <script src="xlsx.full.min.js"></script>
@@ -1202,7 +1202,7 @@ async function testCamerasRun(){
    cameraOptions.push({id:d.deviceId,label,lab:d.label||'',info});
   }
   if(C.deviceId&&!cameraOptions.some(d=>d.id===C.deviceId)){const m=C.deviceLabel&&cameraOptions.find(d=>d.lab===C.deviceLabel);if(m){C.deviceId=m.id;saveC()}}
-  cameraTestInfo=cameraOptions.length?'Nalezeno '+cameraOptions.length+' kamerových vstupů ve WebView. Test ověřil otevření a dostupné funkce, nikoli ostrost obrazu. Vyber kameru a vyzkoušej sken na skutečném štítku.':'WebView nenahlásilo žádný kamerový vstup.';
+  cameraTestInfo=cameraOptions.length?'Nalezeno '+cameraOptions.length+' dostupných kamer. Ostrost ověř testem čtení.':'WebView nenahlásilo žádný kamerový vstup.';
   // Nativní Camera2 diagnostika: logická zařízení a fyzické senzory jsou uváděny odděleně.
   try{
    if(window.Android&&typeof Android.getNativeCameraInfo==='function'){
@@ -1215,8 +1215,8 @@ async function testCamerasRun(){
      if(count.front)parts.push('přední '+count.front);
      if(count.external)parts.push('externí '+count.external);
      if(count.unknown)parts.push('neurčené '+count.unknown);
-     cameraTestInfo+=' Camera2 (Android): '+ni.cameras.length+' logických/standardních zařízení'+(parts.length?' ('+parts.join(', ')+')':'')+'.';
-     if(physical)cameraTestInfo+=' Uvnitř logických kamer systém uvádí dalších '+physical+' fyzických senzorů; ty nemusí být samostatně volitelné.';
+     cameraTestInfo+=' Android: '+ni.cameras.length+' kamer'+(parts.length?' ('+parts.join(', ')+')':'')+'.';
+     if(physical)cameraTestInfo+=' Další senzory: '+physical+' (nemusí být volitelné).';
      cameraTestInfo+=' Model: '+(ni.manufacturer||'Android')+' '+(ni.model||'')+'.';
     }
    }
@@ -1257,7 +1257,7 @@ function pageSet(){
  const camList=cameraOptions.slice();
  if(C.deviceId&&!camList.some(d=>d.id===C.deviceId))camList.unshift({id:C.deviceId,label:C.deviceLabel||'Dříve vybraná kamera',info:'uložená volba'});
  const fmts=FMT.map(f=>'<label class="sw sws"><span>'+f[1]+'</span><input type="checkbox"'+(C.fm.includes(f[0])?' checked':'')+' onchange="setFm(\''+f[0]+'\',this)"></label>').join('');
- const kamera='<div class="scan-settings">'+(firstCameraAction?'<div style="border:1px solid var(--acc);border-radius:8px;padding:10px"><h3>První použití kamery</h3><p class="mut sm">Vyber kameru nebo ponech Automaticky. Dostupné kamery můžeš otestovat a vyzkoušet čtení štítku. Potom pokračuj.</p></div>':'')+'<p class="mut sm">Při volbě Automaticky vybírá kameru telefon a u telefonů s více objektivy nemusí zvolit tu nejpřesnější pro čárové kódy. Když některá kamera čte lépe, vyber ji ručně, volba se uloží.</p><div class="two"><button class="btn" onclick="testCameras()">Otestovat dostupné kamery</button><button class="btn" onclick="camTestOpen()">Vyzkoušet čtení kamerou</button></div><div class="scan-field"><label for="camdev">Typ kamery</label><select id="camdev" class="in" onchange="setCameraDevice(this.value)"><option value=""'+(!C.deviceId?' selected':'')+'>Automaticky (výběr telefonu)</option>'+camList.map(d=>'<option value="'+esc(d.id)+'"'+(C.deviceId===d.id?' selected':'')+'>'+esc(d.label+' — '+d.info)+'</option>').join('')+'</select></div><p class="mut sm">'+esc(cameraTestInfo)+'</p>'+
+ const kamera='<div class="scan-settings">'+(firstCameraAction?'<div style="border:1px solid var(--acc);border-radius:8px;padding:10px"><h3>První použití kamery</h3><p class="mut sm">Vyber kameru nebo ponech Automaticky. Dostupné kamery můžeš otestovat a vyzkoušet čtení štítku. Potom pokračuj.</p></div>':'')+'<p class="mut sm">Telefon vybírá kameru automaticky. Pokud jiná čte lépe, vyber ji ručně. Volba se uloží.</p><div class="two"><button class="btn" onclick="testCameras()">Najít kamery</button><button class="btn" onclick="camTestOpen()">Test čtení</button></div><div class="scan-field"><label for="camdev">Typ kamery</label><select id="camdev" class="in" onchange="setCameraDevice(this.value)"><option value=""'+(!C.deviceId?' selected':'')+'>Automaticky (výběr telefonu)</option>'+camList.map(d=>'<option value="'+esc(d.id)+'"'+(C.deviceId===d.id?' selected':'')+'>'+esc(d.label+' — '+d.info)+'</option>').join('')+'</select></div><p class="mut sm">'+esc(cameraTestInfo)+'</p>'+
   '<div class="cam-pair"><div class="scan-field"><label for="cam2">Velikost okna kamery</label><select id="cam2" class="in" onchange="setCam(this.value)">'+op('cam',[['s','Malé'],['m','Střední'],['l','Velké (až přes půl displeje)']])+'</select></div>'+
   '<div class="scan-field"><label for="car">Oblast čtení</label><select id="car" class="in" onchange="setC(\'ar\',this.value)">'+op('ar',[['band','Široké pásmo u čáry (doporučeno)'],['narrow','Užší pruh u čáry'],['full','Celé okno kamery']])+'</select></div></div><details class="compact-help"><summary>Jak funguje kamera a oblast čtení</summary><p class="mut sm">Čte se jen z oblasti v rámečku, takže se nechytají sousední štítky. Při zapnutém samotném QR nebo Data Matrix se čte celý záběr.</p></details>'+(firstCameraAction?'<button type="button" class="btn pri" onclick="finishFirstCamera()">Uložit a pokračovat</button><button type="button" class="btn" onclick="cancelFirstCamera()">Zrušit</button>':'')+'</div>';
  const skener='<div class="scan-settings"><div class="scan-field"><label for="ccf">Potvrzení čtení</label><select id="ccf" class="in" onchange="setC(\'cf\',+this.value)">'+op('cf',[[1,'1× (nejrychlejší)'],[2,'2× shodně za sebou (doporučeno)'],[3,'3× shodně za sebou (nejpřesnější)']])+'</select></div>'+ 
@@ -1936,8 +1936,8 @@ async function camOn(){camOff();const tok=camTok;try{
 let ct=null;
 function ctSay(m){const e=$('cts');if(!e||!ct)return;e.textContent=m||('Rozlišení '+(ct.res||'?')+' · první přečtení: '+(ct.first==null?'zatím nic':ct.first.toFixed(1).replace('.',',')+' s')+' · přečteno '+ct.reads+'×'+(ct.last?' · poslední: '+fmt(ct.last):''))}
 function ctChips(){const b=$('ctl');if(!b||!ct)return;b.innerHTML='';
- const add=(id,lab)=>{const x=document.createElement('button');x.type='button';x.className='chip'+(ct.id===id?' on':'');x.textContent=lab;x.onclick=()=>ctStart(id);b.appendChild(x)};
- add('','Automaticky');cameraOptions.forEach((d,i)=>add(d.id,(d.label||('Kamera '+(i+1))).slice(0,30)))}
+ const add=(id,lab)=>{const x=document.createElement('option');x.value=id;x.textContent=lab.replace(/camera (\d+), facing back/i,'Zadní kamera $1').replace(/camera (\d+), facing front/i,'Přední kamera $1');b.appendChild(x)};b.onchange=()=>ctStart(b.value);
+ add('','Automaticky');cameraOptions.forEach((d,i)=>add(d.id,d.label||('Kamera '+(i+1))));b.value=ct.id}
 function ctStop(){if(!ct)return;clearTimeout(ct.tm);if(ct.s){try{ct.s.getTracks().forEach(x=>x.stop())}catch(e){}}ct.s=null;try{ct.vid.srcObject=null}catch(e){}}
 function camTestClose(){if(!ct)return;ctStop();ct.el.remove();ct=null}
 function ctReset(){if(!ct)return;ct.t0=Date.now();ct.reads=0;ct.first=null;ct.last='';ctSay()}
@@ -1960,10 +1960,10 @@ async function ctStart(id){if(!ct)return;const my=++ct.gen;ctStop();ct.id=id;ctC
  }catch(e){if(ct&&my===ct.gen)ctSay('Kameru se nepodařilo spustit ('+((e&&e.name)||'chyba')+').')}}
 async function camTestOpen(){
  if(ct||v.sc)return;
- if(!cameraOptions.length){toast('Nejdřív klepni na Otestovat dostupné kamery');return}
+ if(!cameraOptions.length){toast('Nejdřív klepni na Najít kamery');return}
  camOff();
- const el=document.createElement('div');el.className='scrim csp';el.style.alignItems='center';el.style.zIndex=48;
- el.innerHTML='<div class="sheet" role="dialog" aria-modal="true" aria-label="Zkouška čtení kamerou" style="max-width:420px;width:calc(100% - 32px);border-radius:12px;padding:22px 20px 20px;max-height:92vh;overflow:auto"><h2 style="margin:0 0 10px">Zkouška čtení</h2><p class="mut sm" style="margin:0 0 14px;line-height:1.45">Namiř kameru na štítek a sleduj, jak rychle a jak často ho přečte. Přepínáním kamer je porovnáš. Měř vždy ze stejné vzdálenosti a při stejném světle.</p><video playsinline muted style="display:block;width:100%;height:200px;object-fit:cover;background:#000;border-radius:10px;margin:0 0 14px"></video><div class="chips" id="ctl" style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px"></div><p class="sm" id="cts" style="margin:0 0 16px;line-height:1.45;min-height:2.9em"></p><div class="two" style="gap:10px"><button class="btn" type="button" id="ctz">Vynulovat měření</button><button class="btn pri" type="button" id="ctu">Použít tuto kameru</button></div><button class="btn" type="button" id="ctc" style="margin-top:10px">Zavřít</button></div>';
+ const el=document.createElement('div');el.className='scrim csp cam-test';el.style.alignItems='center';el.style.zIndex=48;
+ el.innerHTML='<div class="sheet" role="dialog" aria-modal="true" aria-label="Zkouška čtení kamerou" style="max-width:420px;width:calc(100% - 24px);border-radius:12px;padding:12px;max-height:calc(100% - 24px);overflow:auto"><h2 style="margin:0 0 10px">Zkouška čtení</h2><p class="mut sm" style="margin:0 0 14px;line-height:1.45">Porovnej čtení kamer ze stejné vzdálenosti a při stejném světle.</p><video playsinline muted style="display:block;width:100%;height:clamp(90px,22dvh,160px);object-fit:contain;background:#000;border-radius:8px;margin:0 0 8px"></video><select class="in" id="ctl" aria-label="Testovaná kamera" style="margin:0 0 8px"></select><p class="sm" id="cts" style="margin:0 0 16px;line-height:1.45;min-height:2.9em"></p><div class="two ct-actions" style="gap:6px"><button class="btn" type="button" id="ctz">Vynulovat</button><button class="btn pri" type="button" id="ctu">Použít kameru</button></div><button class="btn" type="button" id="ctc" style="margin-top:10px">Zavřít</button></div>';
  ct={el,gen:0,id:C.deviceId||'',s:null,vid:el.querySelector('video'),reads:0,first:null,last:'',res:'',t0:Date.now(),tm:0};
  el.addEventListener('click',e=>{if(e.target===el)camTestClose()});
  el.querySelector('#ctc').onclick=camTestClose;el.querySelector('#ctz').onclick=ctReset;
