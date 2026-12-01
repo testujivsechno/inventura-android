@@ -496,9 +496,7 @@ details.ss>summary{cursor:pointer;font-weight:700;padding:14px 0;list-style-posi
 const AUTO_FIRST_CAMERA_TEST = true;
 const CAMERA_TEST_SECONDS = 5;
 const CAMERA_TEST_RETRY_SECONDS = 10;
-const CAMERA_TEST_MIN_MATCHES = 3;
-const CAMERA_TEST_MIN_AGREEMENT = 0.90;
-const CAMERA_TEST_SHARPNESS_TOLERANCE = 0.10;
+const CAMERA_TEST_MIN_MATCHES = 2;
 const CAMERA_TEST_FOCUS_MS = 1000;
 const CAMERA_TEST_READ_INTERVAL_MS = 250;
 const SHOW_SKIPPED_ROWS = false;
@@ -2007,15 +2005,17 @@ function ctAdvance(gen){
  const ranked=[...votes].sort((x,y)=>y[1].cameras-x[1].cameras||y[1].count-x[1].count);
  const reference=ranked[0]?.[0],ambiguous=ranked.length>1&&ranked[0][1].cameras===ranked[1][1].cameras&&ranked[0][1].count===ranked[1][1].count;
  const scored=a.results.map(r=>{const e=r.codes.get(reference);return {...r,matches:e?.count||0,first:e?.first??Infinity,agreement:r.reads?(e?.count||0)/r.reads:0}});
- const eligible=ambiguous?[]:scored.filter(r=>r.matches>=CAMERA_TEST_MIN_MATCHES&&r.agreement>=CAMERA_TEST_MIN_AGREEMENT);
- // Ostrost: porovnáváme s nejlepší způsobilou kamerou, nikoliv po dvojicích.
+ const eligible=ambiguous?[]:scored.filter(r=>r.matches>=CAMERA_TEST_MIN_MATCHES);
  const measured=eligible.filter(r=>r.samples>0&&r.sharp>0);
  const maxSharp=Math.max(0,...measured.map(r=>r.sharp));
- const comparable=measured.length?measured.filter(r=>r.sharp>=maxSharp*(1-CAMERA_TEST_SHARPNESS_TOLERANCE)):eligible;
- const best=comparable.sort((x,y)=>x.first-y.first||y.agreement-x.agreement||y.matches-x.matches||y.sharp-x.sharp)[0];
- const details=scored.map(r=>(cameraOptions.find(d=>d.id===r.id)?.label||r.id)+': ostrost '+(r.samples?Math.round(r.sharp):'nezměřena')+', první správné čtení '+(Number.isFinite(r.first)?r.first.toFixed(2)+' s':'—')+', shoda '+(r.agreement*100).toFixed(1)+' %, shodná čtení '+r.matches+'/'+r.reads).join(' · ');
+ const maxMatches=Math.max(1,...eligible.map(r=>r.matches));
+ const minFirst=Math.min(...eligible.map(r=>Math.max(0.01,r.first)));
+ const weight=maxSharp?100:90;
+ for(const r of eligible)r.score=100*(40*r.agreement+30*minFirst/Math.max(0.01,r.first)+20*r.matches/maxMatches+(maxSharp?10*(r.samples?r.sharp/maxSharp:0):0))/weight;
+ const best=eligible.sort((x,y)=>y.score-x.score||y.agreement-x.agreement||x.first-y.first||y.matches-x.matches)[0];
+ const details=scored.map(r=>(cameraOptions.find(d=>d.id===r.id)?.label||r.id)+': ostrost '+(r.samples?Math.round(r.sharp):'nezměřena')+', první správné čtení '+(Number.isFinite(r.first)?r.first.toFixed(2)+' s':'—')+', shoda '+(r.agreement*100).toFixed(1)+' %, shodná čtení '+r.matches+'/'+r.reads+', skóre '+(Number.isFinite(r.score)?r.score.toFixed(1)+'/100':'—')).join(' · ');
  camTestClose();if(!best){
-  const reason=!scored.some(r=>r.reads)?'Žádná kamera nepřečetla kód.':ambiguous?'Referenční kód není jednoznačný.':!scored.some(r=>r.matches>=CAMERA_TEST_MIN_MATCHES)?'Žádná kamera nemá alespoň '+CAMERA_TEST_MIN_MATCHES+' shodná čtení.':'Žádná kamera s dostatkem shodných čtení nedosáhla '+Math.round(CAMERA_TEST_MIN_AGREEMENT*100)+'% shody.';
+  const reason=!scored.some(r=>r.reads)?'Žádná kamera nepřečetla kód.':ambiguous?'Referenční kód není jednoznačný.':'Žádná kamera nemá alespoň '+CAMERA_TEST_MIN_MATCHES+' shodná čtení.';
   cameraTestInfo=reason+' '+details;render();toast(reason);firstReadingPrompt(reason+' '+details+' Opakovaný test: '+CAMERA_TEST_RETRY_SECONDS+' sekund na kameru.',CAMERA_TEST_RETRY_SECONDS);return
  }
  const chosen=cameraOptions.find(d=>d.id===best.id),old={deviceId:C.deviceId,deviceLabel:C.deviceLabel,cameraReadingTestDone:C.cameraReadingTestDone};C.deviceId=best.id;C.deviceLabel=chosen?.lab||chosen?.label||'';C.cameraReadingTestDone=true;
