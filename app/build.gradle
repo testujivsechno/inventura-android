@@ -8,8 +8,8 @@ android {
         applicationId 'cz.testujivsechno.inventura'
         minSdk 23
         targetSdk 35
-        versionCode 6
-        versionName '0.66.2'
+        versionCode 7
+        versionName '0.66.3'
     }
 
     // CI can sign debug APKs with one persistent, privately stored distribution key.
