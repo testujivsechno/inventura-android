@@ -484,7 +484,7 @@ details.ss>summary{cursor:pointer;font-weight:700;padding:14px 0;list-style-posi
 .cam-test .ct-preview video{display:block;width:100%;height:clamp(160px,35dvh,300px);max-height:none;object-fit:cover;margin:0}
 .cam-test .sheet{background:var(--surf);color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.4)}
 .cam-test .sheet #cts,.cam-test .ct-actions{position:relative;z-index:1}
-.cam-test .ct-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.cam-test .sheet .ct-actions .btn{min-height:52px;font-size:16px;font-weight:700;padding:10px 12px;border-width:2px}.cam-test .sheet #ctz,.cam-test .sheet #ctc{background:var(--surf);border-color:var(--mut);color:var(--ink)}.cam-test .sheet #ctu{background:var(--acc);border-color:var(--acc);color:var(--on)}.cam-test .sheet #ctz:disabled,.cam-test .sheet #ctu:disabled{opacity:.5}.cam-test .sheet #ctl{width:100%;margin:10px 0 0;min-height:48px;font-size:16px}.cam-test .sheet #cts{margin:10px 0;min-height:2em;font-size:15px;overflow-wrap:anywhere}.cam-test .sheet .ct-close{margin-top:10px;min-height:52px;font-size:16px;font-weight:700;border-width:2px}.scan-settings .two .btn{font-size:14px;padding:8px;min-width:0}.scan-settings p.sm{line-height:1.4}</style></head><body>
+.cam-test .ct-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.cam-test .sheet .ct-actions .btn{min-height:52px;font-size:16px;font-weight:700;padding:10px 12px;border-width:2px}.cam-test .sheet #ctz,.cam-test .sheet #ctc{background:var(--surf);border-color:var(--mut);color:var(--ink)}.cam-test .sheet #ctu{background:var(--acc);border-color:var(--acc);color:var(--on)}.cam-test .sheet #ctz:disabled,.cam-test .sheet #ctu:disabled{opacity:.5}.cam-test .sheet #ctl{width:100%;margin:10px 0 0;min-height:48px;font-size:16px}.cam-test .sheet .ct-capabilities{font-size:13px;font-weight:600;line-height:1.35;color:var(--ink);margin:6px 0;padding:5px 8px;border-radius:6px;background:var(--bg);overflow-wrap:anywhere}.cam-test .sheet .ct-capabilities:empty{display:none}.cam-test .sheet #cts{margin:8px 0;min-height:2em;font-size:15px;overflow-wrap:anywhere}.cam-test .sheet .ct-close{margin-top:10px;min-height:52px;font-size:16px;font-weight:700;border-width:2px}.scan-settings .two .btn{font-size:14px;padding:8px;min-width:0}.scan-settings p.sm{line-height:1.4}</style></head><body>
 <div class="wrap" id="app"></div><div id="toast" class="toast" role="status"></div>
 <!-- Knihovny se berou z lokálních souborů vedle aplikace (funguje i offline). Když chybí, použije se CDN. -->
 <script src="xlsx.full.min.js"></script>
@@ -1207,14 +1207,30 @@ function cameraSort(a,b){
  const order={back:0,front:1,other:2};
  return order[a.facing]-order[b.facing]||(b.width*b.height-a.width*a.height)||a.label.localeCompare(b.label,'cs',{numeric:true});
 }
-function cameraDescription(d){
- if(d.info)return d.info;
- const resolution=d.width&&d.height?d.width+' × '+d.height:'rozlišení nezjištěno';
- const modes={continuous:'průběžné', 'single-shot':'jednorázové', manual:'ruční', none:'pevné'};
- const focus=Array.isArray(d.focusModes)&&d.focusModes.length?'ostření '+d.focusModes.map(m=>modes[m]||m).join('/'):'ostření bez diagnostiky';
- return [resolution,focus,d.zoom?'zoom':'',d.torch?'svítilna':''].filter(Boolean).join(' · ');
+function cameraResolution(d){
+ return d.width&&d.height?Math.max(d.width,d.height)+'×'+Math.min(d.width,d.height):'';
 }
-function cameraChoiceText(d){return cameraName(d.label)+' — '+cameraDescription(d)}
+function cameraFocusText(d,short=false){
+ const modes=Array.isArray(d.focusModes)?d.focusModes:[];
+ if(modes.includes('continuous'))return short?'AF':'AF průběžné';
+ if(modes.includes('single-shot'))return short?'AF':'AF jednorázové';
+ if(modes.includes('manual'))return short?'MF':'Ruční ostření';
+ if(modes.includes('none')||modes.includes('fixed'))return short?'FIX':'Pevné ostření';
+ return short?'AF?':'Ostření ?';
+}
+function cameraZoomText(d){
+ if(d.zoom===false)return 'Bez zoomu';
+ if(d.zoom!==true)return 'Zoom ?';
+ return d.zoomMax>1?'Zoom až '+Number(d.zoomMax.toFixed(1)).toLocaleString('cs-CZ')+'×':'Zoom';
+}
+function cameraTorchText(d){return d.torch===true?'LED':d.torch===false?'Bez LED':'LED ?'}
+function cameraDescription(d,includeResolution=true){
+ if(d.info)return d.info;
+ return [includeResolution?(cameraResolution(d)||'Rozlišení ?'):'',cameraFocusText(d),cameraZoomText(d),cameraTorchText(d)].filter(Boolean).join(' · ');
+}
+function cameraChoiceText(d){
+ return [cameraName(d.label),cameraResolution(d),d.info?'nedostupná':cameraFocusText(d,true)].filter(Boolean).join(' · ');
+}
 // WebView může po obnově oprávnění změnit deviceId; jednoznačný název označuje stejný objektiv.
 function cameraIdentity(label){
  const s=String(label||'').trim().toLowerCase().replace(/\s+/g,' ');
@@ -1284,8 +1300,9 @@ async function readCameraChoicesRun(){
    const tr=st.getVideoTracks()[0],s=tr.getSettings?tr.getSettings():{};
    let caps={};try{caps=tr.getCapabilities?tr.getCapabilities():{}}catch(e){}
    entry.focusModes=Array.isArray(caps.focusMode)?caps.focusMode:[];
-   entry.zoom=!!(caps.zoom&&Number(caps.zoom.max)>Number(caps.zoom.min));
-   entry.torch=caps.torch===true||(Array.isArray(caps.torch)&&caps.torch.includes(true));
+   entry.zoom=caps.zoom&&Number.isFinite(Number(caps.zoom.max))?Number(caps.zoom.max)>Number(caps.zoom.min):null;
+   entry.zoomMax=entry.zoom?Number(caps.zoom.max):null;
+   entry.torch=typeof caps.torch==='boolean'?caps.torch:Array.isArray(caps.torch)?caps.torch.includes(true):null;
    entry.lab=d.label||tr.label||'';entry.label=entry.lab||entry.label;entry.facing=cameraFacing(entry.label,s.facingMode);
    entry.width=Number(s.width)||0;entry.height=Number(s.height)||0;
   }catch(e){entry.info='Kameru se nepodařilo prověřit ('+(e.name||'chyba')+')'}
@@ -2055,13 +2072,26 @@ async function ctStart(t,choice){
   t.choice={id:result.id,lab:result.lab||choice.lab};
   const known=findCameraChoice(cameraOptions,choice);
   if(known&&known.id!==result.id&&!cameraOptions.some(d=>d.id===result.id)){known.id=result.id;known.lab=result.lab||known.lab;known.label=known.lab||known.label}
-  const sel=t.el.querySelector('#ctl');sel.innerHTML=cameraSelectHtml(t.choice);const details=t.el.querySelector('#ctinfo');details.textContent=known?cameraDescription(known):'';
+  const sel=t.el.querySelector('#ctl');sel.innerHTML=cameraSelectHtml(t.choice);const details=t.el.querySelector('#ctinfo');details.textContent=known?cameraDescription(known,false):'';
   const tr=s.getVideoTracks()[0];
-  try{const caps=tr.getCapabilities?tr.getCapabilities():{};if(caps.focusMode?.includes('continuous'))await tr.applyConstraints({focusMode:'continuous'})}catch(e){}
+  try{const caps=tr.getCapabilities?tr.getCapabilities():{};
+   const current=known||{id:result.id,lab:result.lab,label:result.lab||'Vybraná kamera',facing:cameraFacing(result.lab||'')};
+   current.focusModes=Array.isArray(caps.focusMode)?caps.focusMode:[];
+   current.zoom=caps.zoom&&Number.isFinite(Number(caps.zoom.max))?Number(caps.zoom.max)>Number(caps.zoom.min):null;
+   current.zoomMax=current.zoom?Number(caps.zoom.max):null;
+   current.torch=typeof caps.torch==='boolean'?caps.torch:Array.isArray(caps.torch)?caps.torch.includes(true):null;
+   delete current.info;
+   if(!known)cameraOptions.push(current);
+   details.textContent=cameraDescription(current,false);
+   if(caps.focusMode?.includes('continuous'))await tr.applyConstraints({focusMode:'continuous'});
+  }catch(e){}
   if(!active())return;
   t.vid.srcObject=s;await t.vid.play();await frameReady(t.vid,1500);if(!active())return;
   if(!t.vid.videoWidth)throw Object.assign(new Error('Kamera neposkytla obraz.'),{name:'NotReadableError'});
-  t.res=t.vid.videoWidth+'×'+t.vid.videoHeight;t.ready=true;t.t0=Date.now();ctSay();
+  t.res=t.vid.videoWidth+'×'+t.vid.videoHeight;
+  const measured=findCameraChoice(cameraOptions,t.choice);
+  if(measured){measured.width=t.vid.videoWidth;measured.height=t.vid.videoHeight;sel.innerHTML=cameraSelectHtml(t.choice);details.textContent=cameraDescription(measured,false)}
+  t.ready=true;t.t0=Date.now();ctSay();
   tr.addEventListener('ended',()=>{if(active()){ctStop(t);ctSay('Přenos byl přerušen. Zvol kameru znovu nebo obnov seznam.')}},{once:true});
   const canvas=document.createElement('canvas'),x=canvas.getContext('2d',{willReadFrequently:true});
   const loop=async()=>{
@@ -2083,7 +2113,7 @@ async function manualCameraTest(){
  if(camBusy||ct||v.sc)return;
  camOff();
  const el=document.createElement('div');el.className='scrim csp cam-test';el.style.alignItems='center';el.style.zIndex=48;
- el.innerHTML='<div class="sheet" role="dialog" aria-modal="true" aria-label="Zkouška čtení" style="max-width:420px;width:calc(100% - 24px);border-radius:12px;padding:12px;max-height:calc(100% - 24px);overflow:auto"><h2>Zkouška čtení</h2><p class="mut sm">Porovnej čtení kamer ze stejné vzdálenosti a při stejném světle.</p><div class="ct-preview"><video playsinline muted></video><div data-test-aim class="aim"></div></div><select class="in" id="ctl" aria-label="Testovaná kamera" disabled><option>Vyhledávám kamery…</option></select><p class="mut sm" id="ctinfo" style="margin:4px 0;overflow-wrap:anywhere"></p><p class="sm" id="cts" aria-live="polite"></p><div class="two ct-actions"><button class="btn" type="button" id="ctz" disabled>Vynulovat</button><button class="btn pri" type="button" id="ctu" disabled>Použít kameru</button></div><button class="btn ct-close" type="button" id="ctc">Zavřít</button></div>';
+ el.innerHTML='<div class="sheet" role="dialog" aria-modal="true" aria-label="Zkouška čtení" style="max-width:420px;width:calc(100% - 24px);border-radius:12px;padding:12px;max-height:calc(100% - 24px);overflow:auto"><h2>Zkouška čtení</h2><p class="mut sm">Porovnej čtení kamer ze stejné vzdálenosti a při stejném světle. AF = automatické ostření, MF = ruční, FIX = pevné, LED = svítilna, ? = nezjištěno.</p><div class="ct-preview"><video playsinline muted></video><div data-test-aim class="aim"></div></div><select class="in" id="ctl" aria-label="Testovaná kamera" disabled><option>Vyhledávám kamery…</option></select><p class="ct-capabilities" id="ctinfo"></p><p class="sm" id="cts" aria-live="polite"></p><div class="two ct-actions"><button class="btn" type="button" id="ctz" disabled>Vynulovat</button><button class="btn pri" type="button" id="ctu" disabled>Použít kameru</button></div><button class="btn ct-close" type="button" id="ctc">Zavřít</button></div>';
  const t={el,vid:el.querySelector('video'),s:null,ready:false,gen:0,run:0,tm:0,res:'',reads:0,first:null,last:'',t0:0,choice:null,opening:null};ct=t;
  const a=aimDims(),aim=el.querySelector('[data-test-aim]');aim.className='aim'+(a.m==='full'?' full':'');aim.style.width=Math.round(a.ww*100)+'%';aim.style.height=Math.round(a.hh*100)+'%';
  const sel=el.querySelector('#ctl');el.cancelDialog=camTestClose;el.addEventListener('click',e=>{if(e.target===el)camTestClose()});
