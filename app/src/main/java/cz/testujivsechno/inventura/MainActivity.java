@@ -288,7 +288,17 @@ public class MainActivity extends Activity {
                 }
                 item.put("facing", facingName);
                 item.put("hardwareLevel", hardwareLevel(c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)));
-                item.put("flashAvailable", Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)));
+                Boolean flash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (flash != null) item.put("flashAvailable", flash);
+                Float maxDigitalZoom = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+                if (maxDigitalZoom != null && maxDigitalZoom > 0) item.put("maxDigitalZoom", maxDigitalZoom);
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.util.Range<Float> zoomRange = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+                    if (zoomRange != null) {
+                        item.put("zoomMin", zoomRange.getLower());
+                        item.put("zoomMax", zoomRange.getUpper());
+                    }
+                }
                 float[] focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
                 JSONArray focalLengths = new JSONArray();
                 if (focal != null) for (float f : focal) focalLengths.put(f);
