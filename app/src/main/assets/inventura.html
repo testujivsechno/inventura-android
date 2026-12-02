@@ -822,8 +822,17 @@ function audio(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)(
 function tone(a,f,t0,dur,vol){const o=a.createOscillator(),g=a.createGain();o.type='square';o.frequency.setValueAtTime(f,t0);
  g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+.01);g.gain.setValueAtTime(vol,t0+dur-.02);g.gain.linearRampToValueAtTime(0,t0+dur);
  o.connect(g);g.connect(a.destination);o.start(t0);o.stop(t0+dur+.02)}
+// Native Android vibration is preferred in the APK; web/PWA keeps its existing API.
+function vibrateSignal(type='ok'){
+ if(!C.vib)return false;
+ try{
+  if(hasNat('vibrateSignal'))return Android.vibrateSignal(type)===true;
+  if(typeof navigator.vibrate!=='function')return false;
+  return navigator.vibrate(type==='test'?[150,100,150]:type==='ok'?100:[80,60,80])===true;
+ }catch(e){return false}
+}
 function beep(type='ok',nv){
- try{if(!nv&&C.vib&&navigator.vibrate){if(type==='ok')navigator.vibrate(60);else navigator.vibrate([40,60,40])}}catch(e){}
+ if(!nv)vibrateSignal(type);
  if(!C.snd)return;
  try{const a=audio(),t=a.currentTime+.02,vol=(C.vol==null?.6:C.vol)*.35;
   if(type==='ok')tone(a,880,t,.14,vol);
@@ -1366,9 +1375,11 @@ function testSignals(){
  if(!C.snd&&!C.vib){toast('Zvuky i vibrace jsou vypnuté. Zapni aspoň jedno.');return}
  let m;
  if(!C.vib)m='Vibrace jsou vypnuté.';
- else if(!navigator.vibrate)m='Vibrace tento prohlížeč nebo aplikace nepodporuje.';
- else{let ok=false;try{ok=navigator.vibrate([150,100,150])}catch(e){}
-  m=ok?'Vibrace odeslána (2× krátce). Když nic necítíš, zkontroluj vibrace v telefonu a oprávnění aplikace.':'Vibraci systém zablokoval. Klepni na tlačítko znovu.'}
+ else if(!hasNat('vibrateSignal')&&typeof navigator.vibrate!=='function')m='Vibrace tento prohlížeč nebo aplikace nepodporuje.';
+ else{
+  const ok=vibrateSignal('test');
+  m=ok?'Požadavek na dvě vibrace odeslán. Pokud nic necítíš, zkontroluj systémové nastavení vibrací.':'Vibraci se nepodařilo spustit. Zkontroluj nastavení telefonu.';
+ }
  if(C.snd){beep('ok',1);setTimeout(()=>beep('warn',1),450)}else m+=' Zvuky jsou vypnuté.';
  toast(m)}
 function pageSet(){
