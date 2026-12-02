@@ -1204,7 +1204,14 @@ function cameraErrorText(e){
  };
  return (m[n]||'Kameru se nepodařilo spustit. Zkontroluj oprávnění Chromu a webu, zavři jiné aplikace používající kameru a zkus vybrat jinou kameru.')+' Technická chyba: '+n+(e&&e.message?' ('+e.message+')':'')+'.';
 }
-function setC(k,val){C[k]=val;saveC()}
+function setC(k,val){
+ const before=C[k];C[k]=val;saveC();
+ // Při zapnutí předveď pouze právě zapnutý druh signálu.
+ if(val===true&&!before){
+  if(k==='snd')beep('ok',1);
+  else if(k==='vib')vibrateSignal('ok');
+ }
+}
 function setCam(x){C.cam=x;saveC();applyCfg()}
 function cameraName(s){return String(s||'').replace(/camera (\d+), facing back/i,'Zadní kamera $1').replace(/camera (\d+), facing front/i,'Přední kamera $1')}
 function cameraFacing(label,facing){
