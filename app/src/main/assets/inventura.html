@@ -1057,7 +1057,7 @@ function openResumeMenu(){
  const cancel=document.createElement('button');cancel.type='button';cancel.className='btn';cancel.textContent='Zrušit';cancel.style.cssText='width:calc(100% - 32px);margin:10px 16px 8px';cancel.onclick=close;sheet.appendChild(cancel);
  el.appendChild(sheet);el.onclick=e=>{if(e.target===el)close()};document.body.appendChild(el);(selected||cancel).focus();
 }
-function homeTools(){return '<p class="mut sm">Provádí: '+esc(S.who||'—')+' · Inventura '+esc(S.inventoryId||'bez ID')+' · V66</p>'+resumeButtons()+'<button class="btn pri" style="margin-top:8px" onclick="openScanFromHome()">Skenovat štítek</button>'+quickActions()+'<div class="grid4">'+[['Nalezeno','f'],['Nenalezeno','m'],['Nedokončeno','p'],['Nezpracováno','new']].map(([t,k])=>'<button class="stat" onclick="goAll();setSf(\''+k+'\')"><b>'+D.filter(d=>k==='c'?stat(d)==='c':matchesFilter(d,k)).length+'</b>'+t+'</button>').join('')+'</div><p class="mut sm">'+esc(bkInfo())+'</p>'}
+function homeTools(){return '<p class="mut sm">Provádí: '+esc(S.who||'—')+' · Inventura '+esc(S.inventoryId||'bez ID')+'</p>'+resumeButtons()+'<button class="btn pri" style="margin-top:8px" onclick="openScanFromHome()">Skenovat štítek</button>'+quickActions()+'<div class="grid4">'+[['Nalezeno','f'],['Nenalezeno','m'],['Nedokončeno','p'],['Nezpracováno','new']].map(([t,k])=>'<button class="stat" onclick="goAll();setSf(\''+k+'\')"><b>'+D.filter(d=>k==='c'?stat(d)==='c':matchesFilter(d,k)).length+'</b>'+t+'</button>').join('')+'</div><p class="mut sm">'+esc(bkInfo())+'</p>'}
 function openManual(){clearManual();if(!D.length)return;if(v.tab!=='home'||!v.loc)goAll();v.sc=true;v.manual=true;v.res=null;v.xphs=[];render();$('sn')?.focus()}
 function openDirectExtra(){if(!D.length)return;if(v.tab!=='home'||!v.loc)goAll();v.sc=true;v.manual=true;v.direct=true;v.res={n:'',xd:false};v.xphs=[];render();$('sn')?.focus()}
 function clearManual(){v.manual=false;v.direct=false}
@@ -2449,18 +2449,20 @@ document.addEventListener('keydown',handleShortcut);
 
 try{history.replaceState({inv:'base'},'');history.pushState({inv:'app'},'')}catch(e){}
 window.addEventListener('popstate',e=>{if(e.state&&e.state.inv==='app')return;backStep();try{history.pushState({inv:'app'},'')}catch(x){}});
-// ===== Přejetí prstem střídá jen záložky Inventura a Souhrn (nekonečná smyčka) =====
-(function(){let sx=0,sy=0,st=0,ok=false;
+// ===== Přejetí prstem: Inventura ↔ Souhrn; z Nastavení doleva Souhrn, doprava Inventura =====
+(function(){let sx=0,sy=0,st=0,ok=false,startTab='';
  const blocked=el=>{for(let n=el;n&&n!==document.body;n=n.parentElement){const t=n.tagName,c=n.classList;
   if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||t==='VIDEO'||(c&&(c.contains('cw')||c.contains('rg'))))return true;
   if(n.scrollWidth>n.clientWidth+4){const o=getComputedStyle(n).overflowX;if(o==='auto'||o==='scroll')return true}}return false};
  document.addEventListener('touchstart',e=>{ok=false;if(e.touches.length!==1)return;
-  if(v.it||v.xedit||v.sc||v.hist||v.rs||v.nf||(v.tab!=='home'&&v.tab!=='sum')||document.querySelector('body > .scrim'))return;
-  if(blocked(e.target))return;const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=Date.now();ok=true},{passive:true});
+  if(v.it||v.xedit||v.sc||v.hist||v.rs||v.nf||!['home','sum','set'].includes(v.tab)||document.querySelector('body > .scrim'))return;
+  if(blocked(e.target))return;const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=Date.now();startTab=v.tab;ok=true},{passive:true});
  document.addEventListener('touchend',e=>{if(!ok)return;ok=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
   if(Date.now()-st>800||Math.abs(dx)<Math.max(70,innerWidth*.2)||Math.abs(dy)>Math.abs(dx)*.5)return;
   if(String(getSelection()).length)return;
-  if(v.tab==='home')tabSum();else tabHome()},{passive:true});
+  if(v.tab!==startTab||v.it||v.xedit||v.sc||v.hist||v.rs||v.nf||document.querySelector('body > .scrim'))return;
+  if(v.tab==='set'){if(dx<0)tabSum();else tabHome()}
+  else if(v.tab==='home')tabSum();else tabHome()},{passive:true});
  document.addEventListener('touchcancel',()=>{ok=false},{passive:true})})();
 window.addEventListener('beforeunload', e => {
  if(quitting)return;
