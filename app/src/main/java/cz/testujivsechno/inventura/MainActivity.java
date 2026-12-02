@@ -12,6 +12,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Vibrator;
+import android.os.VibratorManager;
+import android.os.VibrationEffect;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -234,6 +237,33 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void saveCameraConfig(String json) { getSharedPreferences("camera_config", MODE_PRIVATE).edit().putString("config", json).commit(); }
         @JavascriptInterface public String loadCameraConfig() { return getSharedPreferences("camera_config", MODE_PRIVATE).getString("config", "null"); }
         @JavascriptInterface public String getNativeCameraInfo() { return buildCameraReport().toString(); }
+
+        // Fixed, short foreground signals; the page cannot request arbitrary or repeating vibration.
+        @JavascriptInterface public boolean vibrateSignal(String kind) {
+            final long[] pattern;
+            if ("ok".equals(kind)) pattern = new long[]{0, 100};
+            else if ("warn".equals(kind) || "bad".equals(kind)) pattern = new long[]{0, 80, 60, 80};
+            else if ("test".equals(kind)) pattern = new long[]{0, 150, 100, 150};
+            else return false;
+            try {
+                Vibrator vibrator;
+                if (Build.VERSION.SDK_INT >= 31) {
+                    VibratorManager manager = getSystemService(VibratorManager.class);
+                    vibrator = manager == null ? null : manager.getDefaultVibrator();
+                } else {
+                    vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+                }
+                if (vibrator == null || !vibrator.hasVibrator()) return false;
+                if (Build.VERSION.SDK_INT >= 26) {
+                    vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
+                } else {
+                    vibrator.vibrate(pattern, -1);
+                }
+                return true; // Request accepted; system settings may still suppress it.
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
         @JavascriptInterface public void closeApp() { runOnUiThread(() -> finish()); }
 
         // HTML exports a Blob URL. Read it inside the same WebView origin, then pass bytes to Android.
