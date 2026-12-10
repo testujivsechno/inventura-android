@@ -486,11 +486,9 @@ details.ss>summary{cursor:pointer;font-weight:700;padding:14px 0;list-style-posi
 .cam-test .sheet #cts,.cam-test .ct-actions{position:relative;z-index:1}
 .cam-test .ct-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.cam-test .sheet .ct-actions .btn{min-height:52px;font-size:16px;font-weight:700;padding:10px 12px;border-width:2px}.cam-test .sheet #ctz,.cam-test .sheet #ctc{background:var(--surf);border-color:var(--mut);color:var(--ink)}.cam-test .sheet #ctu{background:var(--acc);border-color:var(--acc);color:var(--on)}.cam-test .sheet #ctz:disabled,.cam-test .sheet #ctu:disabled{opacity:.5}.cam-test .sheet #ctl{width:100%;margin:10px 0 0;min-height:48px;font-size:16px}.cam-test .sheet .ct-capabilities{font-size:13px;font-weight:600;line-height:1.35;color:var(--ink);margin:6px 0;padding:5px 8px;border-radius:6px;background:var(--bg);overflow-wrap:anywhere}.cam-test .sheet .ct-capabilities:empty{display:none}.cam-test .sheet #cts{margin:8px 0;min-height:2em;font-size:15px;overflow-wrap:anywhere}.cam-test .sheet .ct-close{margin-top:10px;min-height:52px;font-size:16px;font-weight:700;border-width:2px}.scan-settings .two .btn{font-size:14px;padding:8px;min-width:0}.scan-settings p.sm{line-height:1.4}</style></head><body>
 <div class="wrap" id="app"></div><div id="toast" class="toast" role="status"></div>
-<!-- Knihovny se berou z lokálních souborů vedle aplikace (funguje i offline). Když chybí, použije se CDN. -->
-<script src="xlsx.full.min.js"></script>
-<script>window.XLSX||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"><\/script>')</script>
-<script src="zxing.min.js"></script>
-<script>window.ZXing||document.write('<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"><\/script>')</script>
+<!-- Knihovny jsou výhradně lokální. Žádné záložní načítání z internetu. -->
+<script src="xlsx.full.min.js" integrity="sha256-zAFRMKqFIefwiPiImOupSczcv7ON8L0Sm0S3Jzw6b0E="></script>
+<script src="zxing.min.js" integrity="sha256-Pt6UFT+wxbZ6Etet/23s2CfCsicU/cb67PJ6jyCTfqY="></script>
 <script>
 /* =====================================================================
    INVENTURA – mobilní webová aplikace
@@ -1444,14 +1442,21 @@ function pageSet(){
   H2('Vzhled')+vzhled+
   H2('Zvuk a vibrace')+zvuk;
  // Každá sekce je v samostatném podbarveném rámečku
- return '<header class="top settings-top"><div class="settings-topbar"><h1>NASTAVENÍ</h1><button type="button" class="btn" id="settingsAll" onclick="toggleAllSettings()">Rozbalit vše</button></div></header>'+body.split('<h2 class="sec').map((p,i)=>i?'<details class="ss"><summary>'+p.split('</h2>')[0].split('>')[1]+'</summary>'+p.slice(p.indexOf('</h2>')+5)+'</details>':p).join('')+keySettings()+'<details class="ss"><summary>O aplikaci</summary><p>Inventura V66 · 1. 12. 2026</p><p>XLSX: '+(window.XLSX?'OK':'chybí')+' · ZXing: '+(window.ZXing?'OK':'chybí')+'</p><p>Klávesové zkratky lze upravit v samostatné sekci Nastavení.</p></details>'}
+ return '<header class="top settings-top"><div class="settings-topbar"><h1>NASTAVENÍ</h1><button type="button" class="btn" id="settingsAll" onclick="toggleAllSettings()">Rozbalit vše</button></div></header>'+body.split('<h2 class="sec').map((p,i)=>i?'<details class="ss"><summary>'+p.split('</h2>')[0].split('>')[1]+'</summary>'+p.slice(p.indexOf('</h2>')+5)+'</details>':p).join('')+keySettings()+'<details class="ss"><summary>O aplikaci</summary><p>Inventura V66 · 1. 12. 2026</p><p><b>SheetJS CE:</b> '+esc(window.XLSX?.version||'nenačteno')+' (Apache-2.0)</p><p><b>ZXing JS:</b> '+(window.ZXing?'0.23.0 (kontrolovaný balíček)':'nenačteno')+' (Apache-2.0)</p><p class="mut sm">Knihovny se načítají pouze z místních souborů. Pokud chybí nebo nesouhlasí jejich kontrolní otisk, nebudou načteny.</p><button class="btn" onclick="showThirdPartyNotices()">Licence a autorská upozornění</button><p>Klávesové zkratky lze upravit v samostatné sekci Nastavení.</p></details>'}
 
+async function showThirdPartyNotices(){
+ const el=document.createElement('div');el.className='scrim';el.style.zIndex=60;
+ const panel=document.createElement('div');panel.className='sheet';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','Licence a autorská upozornění');
+ const title=document.createElement('h2');title.textContent='Licence a autorská upozornění';const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;user-select:text';pre.textContent='Načítám místní licenční soubor…';
+ const close=document.createElement('button');close.className='btn';close.textContent='Zavřít';close.onclick=()=>el.remove();el.onclick=e=>{if(e.target===el)el.remove()};panel.append(title,close,pre);el.append(panel);document.body.append(el);close.focus();
+ try{const r=await fetch('THIRD-PARTY-NOTICES.txt');if(!r.ok)throw Error('Chybí soubor');pre.textContent=await r.text()}catch(e){pre.textContent='Licenční soubor není dostupný. Použij kompletní balíček aplikace.'}
+}
 let dip=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e});
 function installApp(){
  if(window.matchMedia&&matchMedia('(display-mode: standalone)').matches||navigator.standalone){toast('Aplikace je už nainstalovaná');return}
  if(dip){dip.prompt();dip.userChoice.finally(()=>{dip=null});return}
  toast(/iphone|ipad|ipod/i.test(navigator.userAgent)?'V Safari klepni na Sdílet a Přidat na plochu':'V menu prohlížeče zvol Přidat na plochu nebo Nainstalovat aplikaci')}
-async function chkApk(){try{const r=await fetch('inventura.apk',{method:'HEAD',cache:'no-store'});if(r.ok&&!/html/i.test(r.headers.get('content-type')||'')){const a=$('apk');if(a)a.style.display='block'}}catch(e){}}
+async function chkApk(){if(window.Android)return;try{const r=await fetch('inventura.apk',{method:'HEAD',cache:'no-store'});if(r.ok&&!/html/i.test(r.headers.get('content-type')||'')){const a=$('apk');if(a)a.style.display='block'}}catch(e){}}
 const idbDel=async k=>{try{const d=await idb();await new Promise((ok,no)=>{const t=d.transaction('f','readwrite');t.objectStore('f').delete(k);t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){}};
 function photoKeys(x){if(Array.isArray(x&&x.phs)&&x.phs.length)return [...new Set(x.phs.map(String))];return x&&x.ph&&x.t?[String(x.t)]:[]}
 // Odstranění vybraných fotek u zapsaného přebytku (výběr klepnutím na fotky)
@@ -2201,9 +2206,10 @@ async function chkStore(){const e=$('stg');if(!e)return;
  catch(x){const e3=$('stg');if(e3)e3.textContent='Stav úložiště se nepodařilo zjistit.'}}
 async function askPersist(){try{const ok=await navigator.storage.persist();toast(ok?'Trvalé úložiště zapnuto':'Telefon trvalé úložiště nepovolil')}catch(e){toast('Požadavek se nepodařil')}chkStore()}
 async function chkOffline(){const e=$('ofl');if(!e)return;
+ if(window.Android){e.textContent=window.XLSX&&window.ZXing?'APK: místní knihovny načteny; offline provoz ověř testem.':'APK: chybí nebo nelze ověřit místní knihovnu.';return;}
  try{
   if(!('caches' in window)){e.textContent='Offline provoz: nelze ověřit';return}
-  const need=['xlsx.full.min.js','zxing.min.js','inventura.json','icon.png'],miss=[];
+  const need=['xlsx.full.min.js','zxing.min.js','inventura.json','icon.svg','THIRD-PARTY-NOTICES.txt'],miss=[];
   try{if(!(await caches.match(new Request(location.href.split('#')[0]))))miss.push('stránka aplikace')}catch(x){}
   for(const f of need){try{if(!(await caches.match(f)))miss.push(f)}catch(x){miss.push(f)}}
   const sw=navigator.serviceWorker&&navigator.serviceWorker.controller,e2=$('ofl');if(!e2)return;
@@ -2492,5 +2498,6 @@ window.addEventListener('beforeunload', e => {
 
 tagAuth();render();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 idbGet('file').then(x=>{if(x&&x.buf&&!D.length)load(x.buf,x.name)});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+if(!window.Android&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+if(!window.XLSX||!window.ZXing)toast('Chybí nebo nelze ověřit knihovnu Excelu či skeneru. Obnov kompletní instalační balíček.');
 </script></body></html>
