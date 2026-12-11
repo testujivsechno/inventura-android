@@ -32,6 +32,7 @@ import androidx.webkit.WebViewAssetLoader;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
@@ -39,6 +40,31 @@ import java.util.Set;
 import java.util.LinkedHashSet;
 
 public class MainActivity extends Activity {
+    private static final String APP_HOST = "appassets.androidplatform.net";
+    private static final String APP_URL = "https://" + APP_HOST + "/assets/inventura.html";
+
+    private static boolean trustedOrigin(Uri uri) {
+        return uri != null && "https".equals(uri.getScheme())
+                && APP_HOST.equals(uri.getHost()) && uri.getUserInfo() == null
+                && (uri.getPort() == -1 || uri.getPort() == 443);
+    }
+
+    private static boolean trustedAsset(Uri uri) {
+        return trustedOrigin(uri) && uri.getPath() != null
+                && uri.getPath().startsWith("/assets/");
+    }
+
+    private static boolean trustedPage(Uri uri) {
+        return trustedAsset(uri) && "/assets/inventura.html".equals(uri.getPath())
+                && uri.getQuery() == null;
+    }
+
+    private static android.webkit.WebResourceResponse blockedResponse() {
+        return new android.webkit.WebResourceResponse("text/plain", "UTF-8", 403,
+                "Forbidden", java.util.Collections.emptyMap(),
+                new ByteArrayInputStream(new byte[0]));
+    }
+
     private static final int REQUEST_CAMERA = 701;
     private static final int REQUEST_FILE_CHOOSER = 702;
     private ValueCallback<Uri[]> pendingFileChooser;
@@ -72,19 +98,41 @@ public class MainActivity extends Activity {
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
         webView.getSettings().setAllowFileAccess(false);
+        webView.getSettings().setAllowFileAccessFromFileURLs(false);
+        webView.getSettings().setAllowUniversalAccessFromFileURLs(false);
+        webView.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        webView.getSettings().setBlockNetworkLoads(true);
+        webView.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
+        webView.getSettings().setSupportMultipleWindows(false);
+        WebView.setWebContentsDebuggingEnabled(false);
         // SAF returns content:// URIs with temporary read grants. Raw file access stays disabled.
         webView.getSettings().setAllowContentAccess(true);
         webView.addJavascriptInterface(new AndroidBridge(), "Android");
         webView.setWebViewClient(new WebViewClient() {
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest request) {
-                return assetLoader.shouldInterceptRequest(request.getUrl());
+                Uri uri = request.getUrl();
+                if (trustedAsset(uri)) {
+                    android.webkit.WebResourceResponse response = assetLoader.shouldInterceptRequest(uri);
+                    return response != null ? response : blockedResponse();
+                }
+                // File chooser grants access to selected content:// documents.
+                // Blob and data URLs are handled by the WebView itself.
+                if ("content".equals(uri.getScheme()) || "blob".equals(uri.getScheme())
+                        || "data".equals(uri.getScheme())) return null;
+                return blockedResponse();
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
+                return !request.isForMainFrame() || !trustedPage(request.getUrl());
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return !trustedPage(Uri.parse(url));
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                     WebChromeClient.FileChooserParams params) {
                 // Only the bundled Inventura page may request local documents.
-                if (!"https://appassets.androidplatform.net/assets/inventura.html".equals(view.getUrl())
+                if (!trustedPage(Uri.parse(view.getUrl() == null ? "" : view.getUrl()))
                         || pendingFileChooser != null) {
                     callback.onReceiveValue(null);
                     return true;
@@ -137,30 +185,38 @@ public class MainActivity extends Activity {
 
             @Override public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
+                    if (!trustedOrigin(request.getOrigin()) || !trustedPage(Uri.parse(webView.getUrl() == null ? "" : webView.getUrl()))) {
+                        request.deny();
+                        return;
+                    }
                     boolean asksForVideo = false;
                     for (String resource : request.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) asksForVideo = true;
                     if (!asksForVideo) { request.deny(); return; }
                     if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                         request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
                     } else {
+                        if (pendingWebPermission != null) { request.deny(); return; }
                         pendingWebPermission = request;
                         requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
                     }
                 });
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                runOnUiThread(() -> { if (pendingWebPermission == request) pendingWebPermission = null; });
             }
         });
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) loadApp();
         else requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
     }
 
-    private void loadApp() { webView.loadUrl("https://appassets.androidplatform.net/assets/inventura.html"); }
+    private void loadApp() { webView.loadUrl(APP_URL); }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQUEST_CAMERA) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             if (pendingWebPermission != null) {
-                if (granted) pendingWebPermission.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                if (granted && trustedOrigin(pendingWebPermission.getOrigin()) && trustedPage(Uri.parse(webView.getUrl() == null ? "" : webView.getUrl()))) pendingWebPermission.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
                 else pendingWebPermission.deny();
                 pendingWebPermission = null;
             } else loadApp();
@@ -268,13 +324,15 @@ public class MainActivity extends Activity {
 
         // HTML exports a Blob URL. Read it inside the same WebView origin, then pass bytes to Android.
         @JavascriptInterface public void saveFile(String fileName, String blobUrl) {
+            if (blobUrl == null || !blobUrl.startsWith("blob:https://" + APP_HOST + "/")) return;
             String js = "(async()=>{try{const r=await fetch(" + JSONObject.quote(blobUrl) + ");const b=await r.blob();const a=new Uint8Array(await b.arrayBuffer());let s='';for(let i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);Android.receiveFile(" + JSONObject.quote(fileName) + ",b.type||'application/octet-stream',btoa(s));}catch(e){console.error('Uložení souboru selhalo',e);}})();";
-            runOnUiThread(() -> webView.evaluateJavascript(js, null));
+            runOnUiThread(() -> { if (trustedPage(Uri.parse(webView.getUrl() == null ? "" : webView.getUrl()))) webView.evaluateJavascript(js, null); });
         }
         @JavascriptInterface public void receiveFile(String fileName, String mimeType, String base64) {
             try {
                 byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
                 String safeName = new File(fileName == null ? "export.bin" : fileName).getName();
+                if (safeName.isEmpty() || ".".equals(safeName) || "..".equals(safeName)) throw new IllegalArgumentException("Neplatný název souboru");
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
