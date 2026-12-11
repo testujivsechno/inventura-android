@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,7 +21,16 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '8.13'
+
+      - name: Verify local JavaScript and smoke tests
+        run: node scripts/security-smoke.cjs
+
+      - name: Resolve Android dependencies and generate component inventory
+        run: |
+          mkdir -p app/build/reports/security
+          gradle :app:dependencies --configuration debugRuntimeClasspath > app/build/reports/security/android-dependencies.txt
+          gradle :app:securityInventory
 
       - name: Configure persistent APK signing
         env:
@@ -67,3 +79,10 @@ jobs:
         with:
           name: inventura-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventura-security-reports
+          path: |
+            app/build/reports/security/
+            ${{ runner.temp }}/apk-signature.txt
