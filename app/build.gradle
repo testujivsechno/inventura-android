@@ -2,11 +2,11 @@ plugins { id 'com.android.application' }
 
 android {
     namespace 'cz.testujivsechno.inventura'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         applicationId 'cz.testujivsechno.inventura'
-        minSdk 23
+        minSdk 30
         targetSdk 35
         versionCode 9
         versionName '0.66.5-security-test'
@@ -34,8 +34,8 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.webkit:webkit:1.14.0'
-    implementation 'androidx.core:core:1.17.0'
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'androidx.core:core:1.19.1'
 }
 
 
