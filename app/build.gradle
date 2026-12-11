@@ -2,14 +2,14 @@ plugins { id 'com.android.application' }
 
 android {
     namespace 'cz.testujivsechno.inventura'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId 'cz.testujivsechno.inventura'
         minSdk 23
         targetSdk 35
-        versionCode 8
-        versionName '0.66.4'
+        versionCode 9
+        versionName '0.66.5-security-test'
     }
 
     // CI can sign debug APKs with one persistent, privately stored distribution key.
@@ -34,6 +34,46 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.webkit:webkit:1.12.1'
-    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.core:core:1.17.0'
+}
+
+
+// Report the resolved runtime component graph and original Maven licence metadata.
+tasks.register('securityInventory') {
+    doLast {
+        def config = configurations.getByName('debugRuntimeClasspath')
+        def components = config.incoming.resolutionResult.allComponents
+        def ids = components.collect { it.id }.findAll { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+        def query = dependencies.createArtifactResolutionQuery().forComponents(ids)
+            .withArtifacts(org.gradle.maven.MavenModule, org.gradle.maven.MavenPomArtifact).execute()
+        def out = layout.buildDirectory.dir('reports/security').get().asFile
+        out.mkdirs()
+        def pomDir = new File(out, 'poms')
+        pomDir.mkdirs()
+        def metadata = [:]
+        query.resolvedComponents.each { comp ->
+            comp.getArtifacts(org.gradle.maven.MavenPomArtifact).each { art ->
+                if (art instanceof org.gradle.api.artifacts.result.ResolvedArtifactResult) {
+                    def id = comp.id
+                    def name = "${id.group}:${id.module}:${id.version}"
+                    def dst = new File(pomDir, name.replace(':','_') + '.pom')
+                    dst.bytes = art.file.bytes
+                    metadata[name] = "poms/" + dst.name
+                }
+            }
+        }
+        def list = ids.collect { id ->
+            def name = "${id.group}:${id.module}:${id.version}"
+            [name: name, purl: "pkg:maven/${id.group}/${id.module}@${id.version}", pom: metadata[name]]
+        }.sort { it.name }
+        def assets = file('src/main/assets')
+        def js = [[name:'SheetJS CE',version:'0.20.3',file:'xlsx.full.min.js',license:'Apache-2.0'],
+                  [name:'ZXing JS',version:'0.23.0',file:'zxing.min.js',license:'Apache-2.0']]
+        js.each { a -> a.sha256 = java.security.MessageDigest.getInstance('SHA-256').digest(new File(assets,a.file).bytes).encodeHex().toString() }
+        new File(out,'component-inventory.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+            status:'Resolved runtime inventory; POM metadata is not a complete licence audit',
+            android:list, javascript:js
+        ]))
+    }
 }
